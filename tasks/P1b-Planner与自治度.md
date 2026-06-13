@@ -83,8 +83,8 @@
 
 ## 2. 任务分解（WBS · 可勾选）
 - [x] ① 后端三实体 `TaskGraphNode`/`TaskGraphEdge`/`AutonomyPolicy`（entities.py，仿 AgentRun:206-229 / RtmEdge:162-173 / Setting:254-267）+ `models/__init__.py` 登记 — **✅ create_all 建表冒烟 + 13 测试零回归（commit 6ccf081）**
-- [ ] ② `orchestrator/stage_map.py`：STAGE_13 + STAGE_13_TO_FLOW + to_flow()；gates.py / stage_gates.py 入口收口
-- [ ] ③ `services/autonomy.py`：AutonomyLevel/ActionKind + needs_approval() 纯函数 + resolve_level() scope 继承 + 四档→三档映射
+- [x] ② `orchestrator/stage_map.py`：STAGE_13 + STAGE_13_TO_FLOW + to_flow()；gates.py 入口收口 — **✅ 27 单测 + 13 回归全绿（commit 97f02f9）**。⚠️ **stage_gates.py 收口推迟**：套 to_flow 会把 design 存成 7 段 'S2_design' 违背 D3 并致前端 findStage 返 null；裁定 current_stage 维持存 13-stage、仅门禁比对域归一。
+- [x] ③ `services/autonomy.py`：AutonomyLevel/ActionKind + needs_approval() 纯函数 + resolve_level() scope 就近覆盖 + 三档↔四档翻译 — **✅ 42 单测全绿（commit 407b969）**；接线判定点留 ⑧。
 - [ ] ④ `orchestrator/planner.py`：PlannerService（阶段目标→调 LLM→解析→落 TaskGraphNode/Edge）+ PlanValidator 纯函数（D6）
 - [ ] ⑤ `core/llm.py`：新增 `plan_taskgraph(stage,goal,context)->dict` + `_stub_plan`（四级回落，stub 产确定性线性图）
 - [ ] ⑥ `orchestrator/scheduler.py`：ResumableScheduler（复用 dag._toposort + checkpoint/挂起/单步/改输入重跑驱动循环；节点执行体用 P1a record_agent_run 包裹；消费 autonomy.needs_approval）
