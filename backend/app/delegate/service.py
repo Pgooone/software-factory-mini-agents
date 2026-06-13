@@ -36,7 +36,11 @@ async def delegate(
             "hitl.request",
             {"pending_change_id": str(pc.id), "kind": "delegate", "count": 1},
         )
-        if hitl_mode == "Manual":
+        # P1b⑧：接四档自治。effective_approval 在无 AutonomyPolicy 时字节级等价
+        # 原 `hitl_mode == "Manual"`（零回归）；有 policy 时由四档治理 sensitive_tool。
+        from ..services.autonomy import effective_approval
+
+        if await effective_approval(db, pid, "sensitive_tool", hitl_mode):
             return {"status": "pending_approval", "pendingChangeId": str(pc.id)}
 
     # 2) 脱敏后调用（带降级链）

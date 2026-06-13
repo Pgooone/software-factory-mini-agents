@@ -407,10 +407,12 @@ class Orchestrator:
                 select(AutonomyPolicy).where(AutonomyPolicy.project_id == pid)
             )
         ).scalars().all()
-        if policies:
-            level = resolve_level(policies, agent_role="agent:requirement", stage=stage)
-        else:
-            level = from_hitl_mode(hitl)  # 表为空：回落现网 HITL 三档翻译
+        # 无匹配 policy（含表空）回落 from_hitl_mode，避免存在不匹配 policy 时误落
+        # medium（与 ⑧ effective_approval H1 同源：default=None 区分「无匹配」与显式 medium）。
+        level = (
+            resolve_level(policies, agent_role="agent:requirement", stage=stage, default=None)
+            or from_hitl_mode(hitl)
+        )
 
         graph = await PlannerService(self.db).plan(pid, stage, goal)
         graph_id = graph.get("graph_id") or ""
@@ -703,8 +705,15 @@ class Orchestrator:
             await add_edges(self.db, pid, doc["edges"], commit=False)
         await self.db.commit()
         await publish(session_id, "artifact.created", {"artifact_url": art_id, "kind": kind})
-        # 非 Auto：登记待定变更 + HITL 请求（审计与前端可视）
-        if hitl in ("Semi", "Manual"):
+        # 非 Auto：登记待定变更 + HITL 请求（审计与前端可视）。
+        # P1b⑧：接四档自治。effective_approval 在无 AutonomyPolicy 时字节级等价
+        # 原 `hitl in ("Semi","Manual")`（零回归）；有 policy 时由四档治理。
+        from ...services.autonomy import effective_approval
+
+        if await effective_approval(
+            self.db, pid, "normal_write", hitl,
+            stage="requirement", agent_role="agent:requirement",
+        ):
             # 切块：有上一版走 update diff；
             # 若 update diff 为空（stub 模式上一版与本版完全相同）则 fallback 走 create
             # 全 add，便于前端始终看到内容（否则按块视图空、无法做按块演示）。

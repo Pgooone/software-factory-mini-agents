@@ -147,22 +147,82 @@ def _attr(policy: object, name: str) -> str | None:
     return getattr(policy, name, None)
 
 
+# ---------------------------------------------------------------------------
+# 既有 HITL 判定点桥接（P1b·WBS⑧）。把四档自治接进既有 HITL 判定点，
+# **零回归优先**：无任何 AutonomyPolicy 行时，与改动前的三档判定字节级等价。
+#
+# 设计依据（细化 D4=B 并存翻译 + 零回归铁律）：
+#   - 有 AutonomyPolicy 行 → 走四档：resolve_level + needs_approval（policy 显式
+#     设置时才覆盖现网默认行为）。
+#   - 无 AutonomyPolicy 行 → **不走四档翻译**，直接按 action 复刻既有三档 if 条件，
+#     保证字节级等价（严禁 Semi→medium 后再 needs_approval，否则 Semi 的工件
+#     pending 会被 medium 丢掉 → 回归）。
+# ---------------------------------------------------------------------------
+async def effective_approval(
+    db,
+    pid: str,
+    action: ActionKind,
+    hitl_mode: str | None,
+    *,
+    stage: str | None = None,
+    agent_role: str | None = None,
+) -> bool:
+    """判定既有 HITL 判定点是否需要人工批准（四档桥接，零回归回落三档）。
+
+    - 查该 pid 的 ``AutonomyPolicy`` 行。
+      - **有行**：level = resolve_level(rows, agent_role, stage)，return
+        needs_approval(level, action)（四档生效，覆盖现网默认）。
+      - **无行**：回落既有三档语义（字节级等价现网），按 action 映射：
+        - ``normal_write``   → hitl_mode in ("Semi","Manual")  # 同 _save_requirement 现行 if
+        - ``sensitive_tool`` → hitl_mode == "Manual"            # 同 delegate Manual 阻断
+        - 其它 action（本步未接）→ 保守 False。
+
+    纯桥接：不改动任何现网 ``hitl_mode`` 字段。async + db 查询（policies 入库为空是常态）。
+    """
+    # 延迟 import：避免与 entities 形成顶层循环依赖，且默认无 policy 时此查询仍需执行。
+    from sqlalchemy import select
+    from ..models.entities import AutonomyPolicy
+
+    policies = (
+        await db.execute(select(AutonomyPolicy).where(AutonomyPolicy.project_id == pid))
+    ).scalars().all()
+
+    # 门控以「该语境**有匹配 policy**」为准（非「全表非空」）——传 default=None，
+    # 区分「无匹配」与「显式 medium」，修复 H1：存在不匹配 scope=stage/agent policy 时
+    # 不应误落 medium 而丢掉 Semi 的工件 pending / Manual 的 delegate 阻断（回归）。
+    level = resolve_level(policies, agent_role=agent_role, stage=stage, default=None)
+    if level is not None:
+        return needs_approval(level, action)
+
+    # 无匹配 policy（含全表为空）：字节级等价现网三档（零回归铁律）。
+    if action == "normal_write":
+        return hitl_mode in ("Semi", "Manual")
+    if action == "sensitive_tool":
+        return hitl_mode == "Manual"
+    return False
+
+
 def resolve_level(
     policies: list,
     *,
     agent_role: str | None = None,
     stage: str | None = None,
-) -> AutonomyLevel:
+    default: "AutonomyLevel | None" = DEFAULT_LEVEL,
+) -> "AutonomyLevel | None":
     """从 AutonomyPolicy 列表按特异性就近覆盖解析出生效档位。
 
     优先级（就近覆盖，更具体者胜）：
       1) scope=agent 且 agent_role 命中
       2) scope=stage 且 stage 命中
       3) scope=project（项目级兜底）
-      4) 都无 -> DEFAULT_LEVEL（medium）
+      4) 都无匹配 -> ``default``（缺省 DEFAULT_LEVEL=medium）
 
     匹配以传入的 ``agent_role`` / ``stage`` 为准；policies 中 stage/agent_role
     用空串占位（D5），故只在传参非空时才尝试对应 scope。
+
+    传 ``default=None`` 可区分「无任何匹配」与「显式命中 medium」——调用方据返回
+    None 回落到别的语义（如 effective_approval 回落三档、run_planned_stage 回落
+    from_hitl_mode），避免「存在不匹配 policy 时误落 medium」的回归（P1b⑧ H1）。
     """
     agent_hit: AutonomyLevel | None = None
     stage_hit: AutonomyLevel | None = None
@@ -180,4 +240,4 @@ def resolve_level(
         elif scope == "project":
             project_hit = level  # type: ignore[assignment]
 
-    return agent_hit or stage_hit or project_hit or DEFAULT_LEVEL
+    return agent_hit or stage_hit or project_hit or default
