@@ -55,7 +55,7 @@ export type WsEvent =
   | { type: "hitl.request"; reqId: string; tool: string; input: unknown }
   | { type: "stage.gate"; [k: string]: unknown };
 
-type Listener = (event: WsEvent) => void;
+export type Listener = (event: WsEvent) => void;
 
 /** 敏感工具：按 HITL 档位需要人工确认（Phase 4 启用拦截，Phase 0 仅占位）。 */
 const SENSITIVE = new Set([
@@ -67,7 +67,29 @@ const SENSITIVE = new Set([
   "skill_apply",
 ]);
 
-export class AgentSession {
+/** 会话宿主公开接口：core 内核的 AgentSession 与 coding 内核的 CodingAgentSession 共同实现，
+ *  使 agentManager/server 的调用约定与内核选择解耦（IAgentSession 接缝，P0 主体迁移）。
+ *  AgentSession 含 private 字段（TS 名义品牌），故 coding 会话须经本接口而非类类型对接。 */
+export interface IAgentSession {
+  id: string;
+  hitlMode: "Auto" | "Semi" | "Manual";
+  skills: Skill[];
+  subscribe(fn: Listener): () => void;
+  resolveHitl(d: { reqId: string; decision: "allow" | "rewrite" | "deny" }): void;
+  runStructure(text: string, promptOverride?: string): Promise<Record<string, unknown>>;
+  runRequirement(kind: string, upstream: string, promptOverride?: string): Promise<string>;
+  post(content: string): void;
+  postGenerate(kind: string, upstream: string, systemPrompt?: string): void;
+  postEdit(currentDoc: string, instruction: string, systemPrompt?: string): void;
+  postBeautify(draft: string): void;
+  runBeautify(draft: string): Promise<string>;
+  setStructured(s: Record<string, unknown>): void;
+  listSkills(): Skill[];
+  reloadSkills(): void;
+  interrupt(): Promise<void>;
+}
+
+export class AgentSession implements IAgentSession {
   private agent: Agent;
   private listeners = new Set<Listener>();
   private hitl = new Map<string, (allow: boolean) => void>();

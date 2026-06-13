@@ -1,19 +1,19 @@
 // 按 sessionId 持有多个 AgentSession（in-process 多会话宿主）。
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { AgentSession, buildAgent } from "./agent.js";
+import { buildAgent, type IAgentSession } from "./agent.js";
 import type { Skill } from "./skills/resourceLoader.js";
 
 /** A 方案·内核选择：AGENT_KERNEL=core（默认，pi-agent-core）| coding（pi-coding-agent）。
  *  coding 内核为可选依赖；未安装时优雅回落 core，保证零回归与可回滚。 */
-function createSession(id: string): AgentSession {
+function createSession(id: string): IAgentSession {
   const kernel = (process.env.AGENT_KERNEL ?? "core").toLowerCase();
   if (kernel === "coding") {
     try {
       const require = createRequire(import.meta.url);
       // 延迟、可选加载：仅在显式启用 coding 内核且依赖就绪时引入。
       const mod = require("./kernel/codingSession.js") as {
-        buildCodingAgent: (id: string) => AgentSession;
+        buildCodingAgent: (id: string) => IAgentSession;
       };
       return mod.buildCodingAgent(id);
     } catch (e) {
@@ -27,7 +27,7 @@ function createSession(id: string): AgentSession {
 }
 
 export class AgentManager {
-  private sessions = new Map<string, AgentSession>();
+  private sessions = new Map<string, IAgentSession>();
 
   /** 确保会话存在，返回其 id。 */
   ensure(sessionId?: string): string {
@@ -36,7 +36,7 @@ export class AgentManager {
     return id;
   }
 
-  ensureSession(sessionId?: string): AgentSession {
+  ensureSession(sessionId?: string): IAgentSession {
     return this.sessions.get(this.ensure(sessionId))!;
   }
 

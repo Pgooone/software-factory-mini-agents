@@ -13,7 +13,7 @@
 //
 // 类型说明：为避免在缺依赖环境下的编译报错，这里采用动态 import + 最小接口声明。
 import { join } from "node:path";
-import { AgentSession } from "../agent.js";
+import { AgentSession, type IAgentSession } from "../agent.js";
 
 /** pi-coding-agent 的最小接口子集（仅用到的部分，避免硬依赖完整类型）。 */
 interface CodingAgentApi {
@@ -38,7 +38,7 @@ const AGENT_DIR = join(PROJECT, ".pi");
  *
  * 此处保持返回 AgentSession，使上层 AgentManager 调用约定不变（零改动）。
  */
-export function buildCodingAgent(id: string): AgentSession {
+export function buildCodingAgent(id: string): IAgentSession {
   // 验证可选依赖是否就绪（未安装则抛出，由 createSession 捕获并回落 core）。
   // 注：这里仅做可用性探测与资源加载器接管。
   loadCodingAgentApi();
