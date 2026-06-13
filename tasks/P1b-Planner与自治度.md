@@ -82,7 +82,7 @@
   - 8 个占位 13-stage 映射条目硬化（待 P3-P5 真 Agent 化确认）。
 
 ## 2. 任务分解（WBS · 可勾选）
-- [ ] ① 后端三实体 `TaskGraphNode`/`TaskGraphEdge`/`AutonomyPolicy`（entities.py，仿 AgentRun:206-229 / RtmEdge:162-173 / Setting:254-267）+ `models/__init__.py` 登记
+- [x] ① 后端三实体 `TaskGraphNode`/`TaskGraphEdge`/`AutonomyPolicy`（entities.py，仿 AgentRun:206-229 / RtmEdge:162-173 / Setting:254-267）+ `models/__init__.py` 登记 — **✅ create_all 建表冒烟 + 13 测试零回归（commit 6ccf081）**
 - [ ] ② `orchestrator/stage_map.py`：STAGE_13 + STAGE_13_TO_FLOW + to_flow()；gates.py / stage_gates.py 入口收口
 - [ ] ③ `services/autonomy.py`：AutonomyLevel/ActionKind + needs_approval() 纯函数 + resolve_level() scope 继承 + 四档→三档映射
 - [ ] ④ `orchestrator/planner.py`：PlannerService（阶段目标→调 LLM→解析→落 TaskGraphNode/Edge）+ PlanValidator 纯函数（D6）
