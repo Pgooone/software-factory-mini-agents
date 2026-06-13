@@ -66,7 +66,11 @@
 **✅ P0.0 本地 spike 已完成（2026-06-13）→ 判定 CONDITIONAL-GO**，见 [doc/P0.0-迁移映射表与spike结论.md](../doc/P0.0-迁移映射表与spike结论.md)。
 - 结论：内核具备复现 agent-service 全部对外契约的能力（55 项映射无「缺能力」阻断），但对抗校验抓到 **1 项真阻断**——`agent_end-once` 边界需重新定案。
 - **✅ 设计前置① 已完成**（2026-06-13）→ [doc/P0.0a-整轮结束边界-定案.md](./../doc/P0.0a-整轮结束边界-定案.md)：边界定案 = `await session.prompt()`（非 `waitForIdle`/非事件守卫），`turn-boundary.spike.test.ts` 6/6 通过、全量 24 测试 + tsc 构建均绿。
-- **下一步＝开 P0 主体迁移**（`P0-内核迁移.md` 任务分解 ①–⑦）：重写 `codingSession.ts`（用 `createAgentSession`，边界用 await prompt）、迁 8 工具 + 4 钩子、落地 G1 结构化断言；其中设计前置②③④（HITL 无头门 / write 冲突 / 钩子注入）随之实施。**仍停在此，等你确认是否开 P0 主体。**
+- **🚧 P0 主体迁移进行中**（计划见 [doc/P0-主体迁移-实现计划.md](./../doc/P0-主体迁移-实现计划.md)，分 9 子步骤）：
+  - [x] 子步骤① **IAgentSession 接缝**（解耦内核选择，build+24 测试绿）。
+  - [ ] 子步骤② CodingAgentSession 骨架 + 同步壳/异步 ready ← **下一步**
+  - [ ] ③模型装配 / ④8 工具 / ⑤4 钩子 / ⑥事件映射 / ⑦run·post 方法 / ⑧技能·中断 / ⑨G1 结构化断言 + 冒烟
+  - 关键节点会停下汇报；core 默认路径全程零回归。
 
 ---
 
