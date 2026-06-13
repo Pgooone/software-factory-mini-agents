@@ -246,3 +246,47 @@ async def test_delegate_mock_flow(client):
     assert d["status"] == "succeeded"
     audits = (await client.get(f"/api/v1/projects/{pid}/delegate-audits", headers=H)).json()["data"]
     assert len(audits) >= 1
+
+
+@pytest.mark.asyncio
+async def test_agent_run_recorded(client):
+    """P1a：requirement 生成产生可查 AgentRun（输入→输出 + 终态 + 计时）。"""
+    pid = await _new_project(client)
+    sid = await _new_session(client, pid)
+    await client.post(
+        f"/api/v1/projects/{pid}/materials",
+        headers=H,
+        json={"source": "目标：x。用户：y。流程：z。验收：w。", "isText": True},
+    )
+    await client.post(
+        f"/api/v1/sessions/{sid}/messages",
+        headers=H,
+        json={"role": "user", "content": "生成 CRD", "hitlMode": "Auto"},
+    )
+    await _wait_artifact(client, pid, "crd")
+    # AgentRun 应被记录（轮询等异步落库）
+    runs = []
+    for _ in range(30):
+        runs = (await client.get(f"/api/v1/projects/{pid}/agent-runs", headers=H)).json()["data"]
+        if runs:
+            break
+        await asyncio.sleep(0.1)
+    assert runs, "未记录 AgentRun"
+    req_run = next((r for r in runs if r["stage"] == "requirement"), None)
+    assert req_run, f"无 requirement AgentRun: {runs}"
+    assert req_run["agentRole"] == "agent:requirement"
+    assert req_run["status"] == "succeeded", req_run
+    assert req_run["outputArtifactId"], "outputArtifactId 应回填产出工件"
+    assert req_run["timing"] and req_run["timing"].get("durationMs") is not None, req_run
+    # material 主入口（POST /materials）也应记录 AgentRun
+    mat_run = next((r for r in runs if r["stage"] == "material"), None)
+    assert mat_run, f"无 material AgentRun: {runs}"
+    assert mat_run["agentRole"] == "agent:material"
+    assert mat_run["status"] == "succeeded", mat_run
+    assert mat_run["outputArtifactId"], "material outputArtifactId 应回填"
+    # 详情端点可查
+    one = (await client.get(f"/api/v1/agent-runs/{req_run['id']}", headers=H)).json()["data"]
+    assert one["id"] == req_run["id"]
+    # 不存在的 run → 404
+    r404 = await client.get("/api/v1/agent-runs/nope", headers=H)
+    assert r404.status_code == 404

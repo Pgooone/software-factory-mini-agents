@@ -16,6 +16,7 @@ from ...db import get_db
 from ...models.entities import Artifact, ArtifactVersion, UploadedFile
 from ...agents.material.pipeline import parse_material
 from ...agents.material.extract import RAW_PREFIX
+from ...services.agent_run import record_agent_run
 from ...core.events import publish
 from ...schemas import MaterialIn
 from ._common import ok, paged
@@ -80,36 +81,39 @@ async def create_material(
         source = (RAW_PREFIX + body.source) if body.isText else body.source
         title = body.title or "资料解析结果"
 
-    structured = await parse_material(source)
-    art = Artifact(project_id=pid, type="material_parsed", title=title, stage="material")
-    db.add(art)
-    await db.flush()
-    db.add(
-        ArtifactVersion(
-            artifact_id=art.id,
-            version=1,
-            content=json.dumps(structured, ensure_ascii=False),
-            author="agent:material",
+    # AgentRun 观测（P1a）：material 主入口不经 handle()，在此旁路埋点（旁路容错）
+    async with record_agent_run(db, pid, "material", "agent:material") as _run:
+        structured = await parse_material(source)
+        art = Artifact(project_id=pid, type="material_parsed", title=title, stage="material")
+        db.add(art)
+        await db.flush()
+        _run.output_artifact_id = str(art.id)
+        db.add(
+            ArtifactVersion(
+                artifact_id=art.id,
+                version=1,
+                content=json.dumps(structured, ensure_ascii=False),
+                author="agent:material",
+            )
         )
-    )
 
-    # 关联 file_id → parsed
-    if body.file_id:
-        rec.status = "parsed"
-        rec.parsed_artifact_id = str(art.id)
+        # 关联 file_id → parsed
+        if body.file_id:
+            rec.status = "parsed"
+            rec.parsed_artifact_id = str(art.id)
 
-    # scope：crd_ref/prd_ref = 需求阶段专用参考资料（不进资料库，见 list 过滤）
-    extra = {**(art.extra or {}), "scope": body.scope}
+        # scope：crd_ref/prd_ref = 需求阶段专用参考资料（不进资料库，见 list 过滤）
+        extra = {**(art.extra or {}), "scope": body.scope}
 
-    # 需求阶段上传的参考资料（scope=crd_ref，asReference）：立即可用——直接定稿 + 内容解析完成。
-    # 资料阶段上传（scope=material）：两阶段独立定稿，asReference 不再自动置 content_parsed（问题6）。
-    if body.asReference and body.scope != "material":
-        art.status = "finalized"
-        extra["content_parsed"] = True
-    art.extra = extra
+        # 需求阶段上传的参考资料（scope=crd_ref，asReference）：立即可用——直接定稿 + 内容解析完成。
+        # 资料阶段上传（scope=material）：两阶段独立定稿，asReference 不再自动置 content_parsed（问题6）。
+        if body.asReference and body.scope != "material":
+            art.status = "finalized"
+            extra["content_parsed"] = True
+        art.extra = extra
 
-    await db.commit()
-    await publish(pid, "artifact.created", {"artifact_url": str(art.id), "kind": "material_parsed"})
+        await db.commit()
+        await publish(pid, "artifact.created", {"artifact_url": str(art.id), "kind": "material_parsed"})
     return ok(
         _flatten(
             structured,
