@@ -68,8 +68,9 @@
 - **✅ 设计前置① 已完成**（2026-06-13）→ [doc/P0.0a-整轮结束边界-定案.md](./../doc/P0.0a-整轮结束边界-定案.md)：边界定案 = `await session.prompt()`（非 `waitForIdle`/非事件守卫），`turn-boundary.spike.test.ts` 6/6 通过、全量 24 测试 + tsc 构建均绿。
 - **🚧 P0 主体迁移进行中**（计划见 [doc/P0-主体迁移-实现计划.md](./../doc/P0-主体迁移-实现计划.md)，分 9 子步骤）：
   - [x] 子步骤① **IAgentSession 接缝**（解耦内核选择，build+24 测试绿）。
-  - [ ] 子步骤② CodingAgentSession 骨架 + 同步壳/异步 ready ← **下一步**
-  - [ ] ③模型装配 / ④8 工具 / ⑤4 钩子 / ⑥事件映射 / ⑦run·post 方法 / ⑧技能·中断 / ⑨G1 结构化断言 + 冒烟
+  - [x] **API 调研 + 决策**（ultracode 8-Agent 钉死 7 块 API）→ [doc/P0-内核API实现指南.md](./../doc/P0-内核API实现指南.md)，B1–B5 全部定案（noTools='builtin' / 边界 await prompt / systemPrompt 经 before_agent_start extension / 省 thinkingLevel / getModel 取内置）。**②–⑧ 编码依据已就绪。**
+  - [ ] 子步骤②–⑧ 写 CodingAgentSession（构造装配→事件映射→4 钩子+systemPrompt extension→run·post 方法→技能·中断）← **下一步：聚焦回合编码，tsc 逐步验证**
+  - [ ] 子步骤⑨ G1 结构化断言 + coding 内核冒烟（需真实 key 联调）
   - 关键节点会停下汇报；core 默认路径全程零回归。
 
 ---
