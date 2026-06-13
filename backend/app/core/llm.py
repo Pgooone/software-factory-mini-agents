@@ -17,6 +17,7 @@ import logging
 from ..config import settings
 from .prompt_ctx import get_active_prompt
 from .model_ctx import get_active_model
+from .run_collect import record_tool_call, record_prompt
 
 log = logging.getLogger(__name__)
 
@@ -291,6 +292,9 @@ async def _anthropic_structure(text: str, session_id: str | None = None) -> dict
                 "hitl": False,
             },
         )
+    # 真实 system prompt 旁路收集（P1b⑨）：与下方 system= 实参同源
+    _system = get_active_prompt("material.file_parse") or MATERIAL_SYSTEM
+    record_prompt(_system)
     try:
         resp = await client.messages.create(
             model=settings.llm_model,
@@ -298,7 +302,7 @@ async def _anthropic_structure(text: str, session_id: str | None = None) -> dict
             temperature=0,
             top_p=1,
             # 当前绑定 Prompt（设置页配置）优先，回落系统默认
-            system=get_active_prompt("material.file_parse") or MATERIAL_SYSTEM,
+            system=_system,
             tools=[
                 {
                     "name": "emit",
@@ -313,18 +317,16 @@ async def _anthropic_structure(text: str, session_id: str | None = None) -> dict
             if b.type == "tool_use":
                 duration_ms = int((time.monotonic() - t0) * 1000)
                 tokens = getattr(getattr(resp, "usage", None), "output_tokens", None)
+                _call = {
+                    "id": call_id,
+                    "name": "emit · material_parse",
+                    "status": "ok",
+                    "duration_ms": duration_ms,
+                    "tokens": tokens,
+                }
+                record_tool_call(_call)  # P1b⑨：旁路收集（同 tool.call 数据形状）
                 if session_id:
-                    await publish(
-                        session_id,
-                        "tool.call",
-                        {
-                            "id": call_id,
-                            "name": "emit · material_parse",
-                            "status": "ok",
-                            "duration_ms": duration_ms,
-                            "tokens": tokens,
-                        },
-                    )
+                    await publish(session_id, "tool.call", _call)
                 return b.input
         raise RuntimeError("no structured output")
     except Exception as e:
@@ -387,29 +389,30 @@ async def _anthropic_requirement(kind: str, upstream: str, session_id: str | Non
                 "hitl": False,
             },
         )
+    # 真实 system prompt 旁路收集（P1b⑨）：与下方 system= 实参同源
+    _system = get_active_prompt(f"requirement.{kind.lower()}") or _REQ_PROMPT[kind.lower()]
+    record_prompt(_system)
     try:
         resp = await client.messages.create(
             model=settings.llm_model,
             max_tokens=8192,
             temperature=0.2,
             # 当前绑定 Prompt（设置页配置）优先，回落系统默认
-            system=get_active_prompt(f"requirement.{kind.lower()}") or _REQ_PROMPT[kind.lower()],
+            system=_system,
             messages=[{"role": "user", "content": upstream}],
         )
         text = "".join(b.text for b in resp.content if b.type == "text")
+        tokens = getattr(getattr(resp, "usage", None), "output_tokens", None)
+        _call = {
+            "id": call_id,
+            "name": f"messages.create · {kind}",
+            "status": "ok",
+            "duration_ms": int((time.monotonic() - t0) * 1000),
+            "tokens": tokens,
+        }
+        record_tool_call(_call)  # P1b⑨：旁路收集（同 tool.call 数据形状）
         if session_id:
-            tokens = getattr(getattr(resp, "usage", None), "output_tokens", None)
-            await publish(
-                session_id,
-                "tool.call",
-                {
-                    "id": call_id,
-                    "name": f"messages.create · {kind}",
-                    "status": "ok",
-                    "duration_ms": int((time.monotonic() - t0) * 1000),
-                    "tokens": tokens,
-                },
-            )
+            await publish(session_id, "tool.call", _call)
         return text
     except Exception as e:
         if session_id:
@@ -645,11 +648,13 @@ async def _anthropic_requirement_with(
     from anthropic import AsyncAnthropic
 
     client = AsyncAnthropic(api_key=api_key, base_url=base_url) if base_url else AsyncAnthropic(api_key=api_key)
+    _system = get_active_prompt(f"requirement.{kind.lower()}") or _REQ_PROMPT[kind.lower()]
+    record_prompt(_system)  # P1b⑨：旁路收集真实 system prompt
     resp = await client.messages.create(
         model=model or settings.llm_model,
         max_tokens=8192,
         temperature=0.2,
-        system=get_active_prompt(f"requirement.{kind.lower()}") or _REQ_PROMPT[kind.lower()],
+        system=_system,
         messages=[{"role": "user", "content": upstream}],
     )
     return "".join(b.text for b in resp.content if b.type == "text")
@@ -688,6 +693,7 @@ async def generate_requirement(kind: str, upstream: str, session_id: str | None 
     if m and m.get("base_url") and m.get("provider") not in (None, "stub", "anthropic"):
         try:
             system = get_active_prompt(f"requirement.{kind.lower()}") or _REQ_PROMPT[kind.lower()]
+            record_prompt(system)  # P1b⑨：旁路收集真实 system prompt
             out = await _openai_chat(
                 system, upstream, m.get("model") or settings.llm_model, m["base_url"], m.get("api_key")
             )

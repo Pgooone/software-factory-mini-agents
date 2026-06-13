@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models.entities import AgentRun
 from ..core.events import publish
+from ..core.run_collect import start_collect, reset as _reset_collect
 
 log = logging.getLogger("factory")
 
@@ -100,6 +101,14 @@ async def record_agent_run(
             await db.rollback()
         run_id = None  # 创建失败则不收尾
 
+    # P1b⑨：run 创建成功后开旁路收集通道（contextvar）。真实 provider 路径
+    # （core/llm anthropic/openai）会调 record_tool_call/record_prompt 推入；
+    # stub 路径不经这些点 → 收集为空（与 P1a 一致，零回归）。
+    collector = None
+    collect_token = None
+    if run_id:
+        collector, collect_token = start_collect()
+
     status, err = "succeeded", None
     try:
         yield handle
@@ -120,6 +129,12 @@ async def record_agent_run(
                 run.status = status  # 仅写，不读 expired 属性
                 run.output_artifact_id = handle.output_artifact_id
                 run.timing = timing
+                # P1b⑨：把旁路收集结果写入（仅写不读 ORM，expire 安全）。
+                # 读收集器单独 suppress，收集失败不阻断收尾。
+                with contextlib.suppress(Exception):
+                    if collector is not None:
+                        run.tool_calls = collector.tool_calls
+                        run.prompt_snapshot = collector.prompt_snapshot
                 await db.commit()
                 await publish(
                     str(pid),
@@ -131,3 +146,7 @@ async def record_agent_run(
                         "error": err,
                     },
                 )
+        # P1b⑨：恢复上层收集器（放 finally 末尾确保即使收尾失败也复位，逐节点隔离）。
+        if collect_token is not None:
+            with contextlib.suppress(Exception):
+                _reset_collect(collect_token)
