@@ -22,11 +22,12 @@ jobs:
           cd backend
           python -m pip install -U pip
           pip install -r requirements.txt
-      - name: POC-1 / 集成 / E2E（stub 严判）
+      - name: POC-1 / 全量 pytest / E2E（stub 严判）
         run: |
           cd backend
           python -X utf8 -m tests.poc1_material_parse
-          python -X utf8 -m pytest tests/test_integration.py -q
+          # P1b 起：跑 tests/ 下全部 pytest（集成 + P1b 各步单测；标准脚本无 test_ 函数不被收集）
+          python -X utf8 -m pytest tests/ -q
           python -X utf8 -m tests.smoke_e2e
 
   # agent-service：编译 + pathGuard 单测（不需 Key）
@@ -43,6 +44,21 @@ jobs:
           npm install
           npm run build
           npx tsx --test src/hooks/pathGuard.test.ts
+
+  # 前端：typecheck + lint（P1b⑬ 起前端类型/规范门，不需 Key）
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install + typecheck + lint
+        run: |
+          cd frontend
+          npm install
+          npm run typecheck
+          npm run lint
 
   # pi 路径冒烟：仅手动触发，需 Secrets.LLM_API_KEY（DeepSeek）
   pi-smoke:

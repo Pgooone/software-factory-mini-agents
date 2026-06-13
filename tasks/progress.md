@@ -3,7 +3,7 @@
 > 本文件是 sf-mini「确定性流水线引擎 → 多 Agent 协作软件工厂」重构的总进度看板。
 > 每个 Phase 的细化内容见同目录 `P0`–`P6` 文件（忠实复刻《Phase 细化工作簿》定稿 + 进度字段 + 评审追加）。
 > **维度区分**：Phase（P0–P6）= 重构本系统的**建设阶段**；STAGE（13 阶段）= 系统对外产出的**产品阶段**。两者不同维度。
-> 最近更新：2026-06-14（P1a 完成；**P1b 细化评审通过**：7 维度 agent team 源码调研产出 10 项细化，D1~D6 全部采纳推荐定案，转开工，实现顺序见「当前焦点」）。
+> 最近更新：2026-06-14（**P1b 整体完成**：Planner+TaskGraph+可恢复执行器+四档自治+真实收集+端点+前端，WBS ①~⑮ 全做完；后端全量 pytest 143 绿 + 前端 typecheck/lint 绿；planner_enabled 默认关零回归。下一步 P2 Critic 评审+返工环+黑板 A2A）。
 
 ---
 
@@ -11,7 +11,7 @@
 
 - **活动仓库**：`重构后/`（git 仓库；工作空间根 `sf-mini/` 不是 git）。母体只读第一权威：`重构前源代码/software-factory-mini-master/`。
 - **当前状态**：**P0 核心完整收尾、真实验证**。`agent-service` 内核 `pi-agent-core → pi-coding-agent` 已做实（`src/kernel/codingSession.ts` 的 `CodingAgentSession`，387 行，实现 `IAgentSession` 全部方法）；coding 内核经**真 DeepSeek 端到端产出规范 CRD**（`CR-` 编号 + 上溯到真实上游 `R-`，G1 结构化断言已补强为 schema+上溯链、连跑稳健通过）；material 阶段（`runStructure`）亦真出字冒烟通过；**全量 26 测试带 key 全绿（0 skip）、tsc 绿、core 默认路径零回归**（`AGENT_KERNEL` 默认 core，coding 可选回落）。
-- **下一步**（详见「三、当前焦点」）：**P1a 已完成**（AgentRun 观测，后端+前端，13 测试绿），**下一步 P1b**（Planner + 4 档自治，先细化评审）。P0 已收尾（工具/钩子真触发保留可选深化）。B→A 删 core 挂 P2 后（G6）。
+- **下一步**（详见「三、当前焦点」）：**P0/P1a/P1b 均已完成**（P1b：Planner+TaskGraph+可恢复执行器+四档自治+真实收集+端点+前端，后端 143 pytest 绿/前端 typecheck·lint 绿/planner_enabled 默认关零回归）。**下一步 P2**（Critic 评审 + 返工环 + 黑板 A2A，MVP v1=P0–P2 收官，P2 后 go/no-go 关卡 G5）。B→A 删 core 挂 P2 后（G6）。
 - **关键文档**：决策 `doc/决策记录.md`；P0 依据 `doc/P0.0-迁移映射表与spike结论.md` / `doc/P0.0a-整轮结束边界-定案.md` / `doc/P0-内核API实现指南.md` / `doc/P0-主体迁移-实现计划.md`；各 Phase 细化 `tasks/P0`–`P6.md`。
 - **如何验证 / 运行**（cwd=`重构后/agent-service`）：
   - 类型检查：`npm run build`；全量测试：`npm test`（26 项，无 key 时 2 个 coding 冒烟 skip）。
@@ -45,7 +45,7 @@
 
 - [~] **P0 内核迁移** — agent-service `pi-agent-core → pi-coding-agent`：**核心完整完成 + 真实出字验证（26/26 带 key 全绿）**（剩工具/钩子/HITL 真触发冒烟，已记录为可选深化见 [doc/P0-可选深化-待验证项.md](../doc/P0-可选深化-待验证项.md)；B→A 删 core 挂 P2 后）→ [P0-内核迁移.md](./P0-内核迁移.md)
 - [x] **P1a AgentRun 观测**（记录 + 最小时间线，无 Planner）— **✅ 完成**（后端实体+双路径埋点+只读端点+13 测试绿；前端观测台 typecheck/lint 绿）→ [P1a-AgentRun观测.md](./P1a-AgentRun观测.md)
-- [~] **P1b Planner + 任务图 + 4 档自治度**（依赖 P1a）— **细化评审通过（D1~D6 定案），开工中** → [P1b-Planner与自治度.md](./P1b-Planner与自治度.md)（基线 [P1-Planner与观测台.md](./P1-Planner与观测台.md)）
+- [x] **P1b Planner + 任务图 + 4 档自治度**（依赖 P1a）— **✅ 完成**（WBS ①~⑮，后端 143 pytest 绿 + 前端 typecheck/lint 绿，planner_enabled 默认关零回归）→ [P1b-Planner与自治度.md](./P1b-Planner与自治度.md)
 - [ ] **P2 Critic 评审 + 返工环 + 黑板 A2A** → [P2-Critic与黑板.md](./P2-Critic与黑板.md)
 - [ ] **P3 真 Agent 化阶段 3「设计」** → [P3-设计阶段.md](./P3-设计阶段.md)
 - [ ] **P4 真 Agent 化阶段 4-6「开发/审查/单测」** → [P4-开发审查单测.md](./P4-开发审查单测.md)
@@ -65,7 +65,7 @@
 |---|---|---|---|---|---|
 | P0 | 内核迁移与真 Agent 化 | ✅ 核心完成（剩可选深化） | 中 | 无（起点） | P0-内核迁移.md |
 | P1a | AgentRun 观测（记录 + 最小时间线，无 Planner） | ✅ 完成 | 中 | P0 | P1a-AgentRun观测.md |
-| P1b | Planner + 任务图 + 4 档自治度 | 🔨 细化评审通过·开工中 | 大 | P1a | P1b-Planner与自治度.md |
+| P1b | Planner + 任务图 + 4 档自治度 | ✅ 完成 | 大 | P1a | P1b-Planner与自治度.md |
 | P2 | Critic 评审 + 返工环 + 黑板 A2A | 未开始 | 大 | P1 | P2-Critic与黑板.md |
 | P3 | 设计阶段（STAGE 3） | 未开始 | 中-大 | P1+P2 | P3-设计阶段.md |
 | P4 | 开发/审查/单测（STAGE 4-6） | 未开始 | 大 | P1+P2+P3 | P4-开发审查单测.md |
@@ -91,11 +91,12 @@
   - [~] 工具/钩子/HITL 真触发冒烟 — **保留为可选深化**，待验证项与实施方案见 [doc/P0-可选深化-待验证项.md](../doc/P0-可选深化-待验证项.md)；删 core（G6）前一并补。
 - **✅ P1a 已完成（2026-06-14）**：AgentRun 实体 + material主入口/handle/pi-WS 三处埋点 + `agentrun.*` 事件 + 只读端点（13 测试绿、P0 零回归）；前端 L2 入口 → `/p/[pid]/runs` 观测台（列表 + 详情时间线，REST 轮询，typecheck/lint 绿）。详见 [P1a-AgentRun观测.md](./P1a-AgentRun观测.md)。
   - 注：后端运行验证用临时依赖目录 `/tmp/p1a-libs`（本机缺 `python3-venv` 无法建 venv，依赖装临时目录跑 pytest）；前端已 `npm install`。均非仓库产物。
-- **🔨 P1b 进行中（细化评审通过，2026-06-14）**：7 维度 agent team 源码调研产出 10 项细化 [P1b-Planner与自治度.md](./P1b-Planner与自治度.md)，**D1~D6 全部采纳推荐**定案：
+- **✅ P1b 完成（2026-06-14）**：WBS ①~⑮ 全做完（commit 6ccf081…be9d46d + CI/文档），**后端全量 pytest 143 绿 + 前端 typecheck/lint 绿**，`planner_enabled` 默认关 → core 默认路径全程零回归。每步 build+对抗审查 agent team，承重 review 发现均已修。**下一步 P2**（Critic 评审 + 返工环 + 黑板 A2A；MVP v1=P0–P2 的最后一环，P2 后 go/no-go 关卡 G5）。下方为 P1b 实现留痕：
+  - **D1~D6 定案**（细化评审）：
   - D1=B 新建 `orchestrator/scheduler.py`（ResumableScheduler，仅复用 `dag._toposort`，dag.py 不动；checkpoint=TaskGraphNode.status）；D2=A `TaskGraphNode/Edge` 独立表（与「5 步进度条」Task 解耦）；D3=A 统一存 13-stage + 新建 `orchestrator/stage_map.py`（门禁 `to_flow()` 翻 7 段）；D4=B 四档与三档**并存翻译**（不动 hitl_mode）；D5 命名 `manual/low/medium/high`+scope 就近覆盖+缺省 medium；D6=A 纳入纯结构 `PlanValidator`（非 LLM）。
   - 决定性事实：`DagScheduler`(dag.py:12-64) 是「一把 gather 跑完整图」+**全仓零调用方零测试**的脚手架（唯一净资产 `_toposort`，R1-1 是显式新增非「喂 deps」）；`Task` 表已被进度条占用须独立建表；现网 Semi/Manual 工件路径行为相同不阻断（坐实 R1-2）；pi-coding-agent 内核**无 planner 能力**（仅七工具），Planner 须编排层自建。
   - **实现顺序**（依赖排序，每步一 commit）：✅① 三实体+models 登记（6ccf081）→ ✅② stage_map（97f02f9，含 gates 幂等收口；stage_gates 收口推迟见细化）→ ✅③ autonomy（407b969，纯逻辑，接线留⑧）→ ✅⑤ llm.plan_taskgraph+stub（ba571b4，确定性 ord→crd→prd 线性图）→ ✅④ planner+PlanValidator（5bb2232，生成+校验+落库，不执行）→ ✅(E1 回改 787b8f0：edges 唯一真相、input_artifact_ids 持真工件留空)→ ✅⑥ scheduler 可恢复执行器（442f685，机制+stub runner+对抗审查修 2 high）→ ✅⑦ state_machine 接 Planner+旁路开关(planner_enabled 默认 False)+真 per-node runner（4a397f6，对抗审查修 expire 脆弱点）→ ✅⑧ 既有 HITL 判定点接四档（464c64b，autonomy.effective_approval 桥接，无匹配 policy 零回归；对抗审查修 H1）→ ✅⑨ AgentRun tool_calls/prompt_snapshot 真实收集（1b512f1，core/run_collect contextvar，stub 仍空零回归）→ **▶⑩~⑮ 收尾：prompt 槽位/端点(pause·resume·rerun·autonomy-policy·taskgraph)/前端(写操作+自治度选择器+TaskGraph 视图,不动五区 layout)/测试/CI** → P1b 完成。core 默认路径全程零回归。
-  - **进度**：①②③④⑤⑥⑦⑧⑨ 完成（地基+Planner+执行器+接线+四档判定+真实收集）。后端 **134 测试全绿**。剩 ⑩~⑮ 收尾（端点+前端为主）。
+  - **收尾**：✅⑩ prompt 槽位 + ✅⑫ 端点（0e230f9：node pause/resume/rerun + autonomy-policy GET|PUT + taskgraph GET，对抗审查修 2 low）→ ✅⑬ 前端（be9d46d：TaskGraphView 节点写操作 + AutonomyPolicyPanel + lib/autonomy，不动五区 layout，typecheck/lint 绿）→ ✅⑪ config 已加/SSE 复用 task.update 无新增 → ✅⑭ 测试随步落（后端 143 pytest 绿）→ ✅⑮ CI（ci.yml backend-stub 改跑 `pytest tests/` + 新增 frontend typecheck/lint job）。
   - **决策已定**：E1=A（edges 唯一真相、input_artifact_ids 持真 Artifact.id 执行器回填）；E2=A（⑥ 机制先行，真执行移⑦）。⑦ 附带修 expire_on_commit=True 全链脆弱点（scheduler._exec_node 重取 / RunHandle.run_id / _save_requirement 缓存 art_id）。
   - **工作模式（2026-06-14 用户授权）**：承重点设计分叉按推荐自定并记录可溯源，不停等确认；继续 agent team（build+对抗审查）。
 

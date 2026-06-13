@@ -7,9 +7,18 @@
 
 ## 状态
 - [x] 细化评审通过（2026-06-14 用户拍板：**D1~D6 全部采纳推荐**，详见文末「评审结论」）
-- [ ] 实现完成并验证
+- [x] **✅ 实现完成并验证（2026-06-14）**：WBS ①~⑮ 全部完成；**后端全量 pytest 143 绿**（含 13 集成回归）+ 前端 typecheck/lint 绿；`planner_enabled` 默认关 → core 默认路径全程零回归。每步 build+对抗审查 agent team，承重点（⑥执行器/⑦接线/⑧判定点）的 review 发现均已修复（详见各 WBS 行）。
+- [x] **本 Phase 整体完成**
 - 前置依赖：P0（✅）、P1a AgentRun 观测（✅）
 - 阻塞下游：P2（Critic 评审 + 返工环 + 黑板 A2A）
+
+> **实现期承重决策（评审结论 D1~D6 之外，按用户 2026-06-14「按推荐自定+记录可溯源」授权追加）**：
+> - **E1**：节点依赖唯一真相 = edges；`input_artifact_ids` 持真 Artifact.id（plan 时空、执行器⑦回填）。
+> - **E2**：⑥ 先做可恢复执行器机制 + stub runner，真 per-node 执行移 ⑦。
+> - **F1/F2/F3**：⑦ `run_planned_stage` + handle `planner_enabled` 守卫分支（默认关）+ 真 requirement runner（复用 `_build_generation_upstream`/`_save_requirement`/`record_agent_run`）。
+> - **TaskGraphNode 无 output_artifact_id 列**：节点产出经 `agent_run_id` 软引用 `AgentRun.output_artifact_id`。
+> - **⑧ gates 门禁判定推迟**（属 P2 Critic 邻域，无清晰零回归映射）；**stage_gates.py 收口推迟**（避免 current_stage 存 7 段违背 D3）。
+> - 对抗审查修复的隐患：⑥ resume 门控/pause 不覆盖终态；⑦ expire_on_commit=True 全链（scheduler 重取/RunHandle.run_id/_save_requirement 缓存 art_id）；⑧ H1（resolve_level default=None 防不匹配 policy 误落 medium）。
 
 ---
 
@@ -91,12 +100,12 @@
 - [x] ⑦ `state_machine.py` 接 Planner（run_planned_stage + 真 per-node runner）+ `planner_enabled` 旁路开关（默认关，handle "gen" 守卫分支）— **✅ 5 用例 + 全套 120 绿（commit 4a397f6）**。对抗审查照出 expire_on_commit=True 脆弱点，修 scheduler._exec_node 重取新鲜节点 / RunHandle.run_id / _save_requirement 缓存 art_id（既有潜在 bug）。设计：节点产出经 agent_run_id→AgentRun.output_artifact_id；level 回落 from_hitl_mode。
 - [x] ⑧ 既有 HITL 判定点接四档：`autonomy.effective_approval` 桥接（无匹配 policy 字节级等价三档=零回归，有匹配走四档）；接工件 pending(normal_write)+delegate Manual(sensitive_tool) — **✅ 全套 126 绿（commit 464c64b）**。对抗审查修 H1（`resolve_level` 加 default=None，门控以「有匹配」非「全表非空」，防不匹配 policy 误落 medium）。gates 门禁判定推迟（属 P2 Critic 邻域，无清晰零回归映射）。
 - [x] ⑨ AgentRun tool_calls/prompt_snapshot 真实收集（`core/run_collect.py` contextvar 通道，record_agent_run 起止激活、llm.py anthropic/openai 推入点）— **✅ 全套 134 绿（commit 1b512f1）**。stub 仍空（P1a 降级语义不变=零回归）；对抗审查 APPROVE。
-- [ ] ⑩ `services/prompt_seed.py` SLOTS/SYSTEM_DEFAULTS 新增 `orchestrator.planner` 槽位
-- [ ] ⑪ `config.py` 新增 `planner_enabled`（默认 False）；新增 SSE 事件（若需）入 events.py 白名单 + 文档
-- [ ] ⑫ 后端端点：pause/resume/rerun + GET|PUT autonomy-policy + GET taskgraph（api/v1/）
-- [ ] ⑬ 前端：lib/api.ts（5+ 方法 + DTO）+ RunDetailDrawer 写按钮 + AutonomyPolicyPanel + TaskGraphView + lib/autonomy.ts
-- [ ] ⑭ 测试：planner 拆图 + PlanValidator + autonomy 四档分支 + 可恢复执行器（暂停/重跑）+ stage_map 一致性 + 前端冒烟
-- [ ] ⑮ 联网 CI + 端到端冒烟
+- [x] ⑩ `services/prompt_seed.py` 新增 `orchestrator.planner` 槽位 — **✅（commit 0e230f9，与 ⑫ 合批）**，key 与 ⑦ get_active_prompt 读取点一致。
+- [x] ⑪ `config.planner_enabled`（默认 False，⑦ 已加 commit 4a397f6）；**SSE 复用 `task.update` + REST 轮询**（D1），无新增白名单事件，故无需扩 events.py。
+- [x] ⑫ 后端端点：node pause/resume/rerun + GET|PUT autonomy-policy + GET taskgraph — **✅ 9 端点测试（commit 0e230f9）**。设计：以 TaskGraphNode 为操作单元（非 /agent-runs/{id}）；对抗审查修 2 low（resume 返该节点图快照 / autonomy PUT 校验 scope 字段）。
+- [x] ⑬ 前端：lib/api.ts(6 方法+DTO) + lib/autonomy.ts + TaskGraphView(节点写操作) + AutonomyPolicyPanel + /runs 集成 — **✅ typecheck+lint 双绿（commit be9d46d）**。**不动五区 layout**；写操作挂 TaskGraphView 节点；RunDetailDrawer 维持 P1a 只读。
+- [x] ⑭ 测试：各步随实现落单测（plan_taskgraph/planner/PlanValidator/scheduler 暂停重跑/autonomy 四档/stage_map 一致性/wire/run_collect/端点）— **✅ 后端全量 pytest 143 绿 + 前端 typecheck/lint 绿**。
+- [x] ⑮ CI：`ci.yml` backend-stub 改跑 `pytest tests/`（覆盖全部 P1b 单测）+ 新增 frontend job（typecheck+lint）— **✅（本批）**；pi 真实路径冒烟沿用 workflow_dispatch。
 
 ## 3. 涉及代码模块 / 文件清单
 
@@ -200,26 +209,26 @@
 - `prompt_snapshot`：从 llm.py system 拼接点（:242 material / :323 requirement / :617/652 OpenAI）经同一 contextvar 回写。stub 路径无真 system 仍为 None 属预期。
 
 ## 6. 验收标准 / DoD（可勾选）
-- [ ] 给定阶段目标，Planner 产出可执行 TaskGraph 落库（线性+单层并行），经 ResumableScheduler 执行
-- [ ] PlanValidator 拒绝非法图（非法阶段键/孤儿节点/有环/超约束/工件缺失）落库
-- [ ] 四档自治度逐 Agent 生效：高=全自动；中=仅门禁不绿介入；低=仅阶段跳转+敏感工具审批；全手动=每步等确认（**节点边界生效**，非立即中断）
-- [ ] 暂停 / 改输入重跑（脏传播回置下游 pending）/ 重跑可用，状态全落 TaskGraphNode（可跨进程恢复）
-- [ ] AgentRun tool_calls/prompt_snapshot 在 anthropic/openai 真实路径可见真实值（stub 仍空属预期）
-- [ ] stage_map.to_flow 单测：13-stage 入参域、7 段门禁内部域不互窜；material/requirement/design 三项硬化
-- [ ] Planner 旁路开关=False 时 handle 走现顺序流（state_machine.py:224-271），core 默认路径零回归
-- [ ] 前端：写按钮（按 status 推导可用性）+ 四档选择器（逐阶段用 13 STAGES）+ TaskGraph 最小可视化；五区 layout 零改动
-- [ ] core/coding/stub 端到端可复现；`npm run typecheck`+`lint` 绿；后端现有测试零回归
+- [x] 给定阶段目标，Planner 产出可执行 TaskGraph 落库（线性+单层并行），经 ResumableScheduler 执行（④⑤⑥⑦）
+- [x] PlanValidator 拒绝非法图（非法阶段键/孤儿节点/有环/超约束）落库（④；E1 后工件存在性移执行期）
+- [x] 四档自治度逐 Agent 生效：高=全自动；中=门禁不绿介入；低=阶段跳转+敏感工具审批；全手动=每步等确认（**节点边界生效**）（③⑥⑦⑧）
+- [x] 暂停 / 改输入重跑（脏传播回置下游 pending）/ 重跑可用，状态全落 TaskGraphNode（可跨进程恢复）（⑥，expire=True 冷启动恢复用例）
+- [x] AgentRun tool_calls/prompt_snapshot 在 anthropic/openai 真实路径可见真实值（stub 仍空属预期）（⑨）
+- [x] stage_map.to_flow 单测：13-stage 入参域、7 段门禁内部域不互窜；material/requirement/design 三项硬化（②）
+- [x] Planner 旁路开关=False 时 handle 走现顺序流，core 默认路径零回归（⑦，test_default_path_no_planner + 13 集成回归）
+- [x] 前端：写按钮（按 status 推导）+ 四档选择器 + TaskGraph 最小可视化；五区 layout 零改动（⑬，typecheck/lint 绿）
+- [x] core/coding/stub 端到端可复现；`npm run typecheck`+`lint` 绿；后端现有测试零回归（全程 13 集成回归绿）
 
 ## 7. 测试与验证方法（可勾选）
-- [ ] PlannerService 拆图单测（requirement 阶段产线性图）+ _stub_plan 确定性（双跑结构一致，无随机/外网）
-- [ ] PlanValidator 5 项校验单测（每项一个非法用例 + 一个合法用例）
-- [ ] autonomy needs_approval 四档 × ActionKind 查表单测 + resolve_level scope 继承单测
-- [ ] ResumableScheduler 暂停/恢复/单步/改输入重跑单测（含脏传播回置下游）+ checkpoint 跨「重进驱动循环」恢复
-- [ ] stage_map 一致性测试（STAGE_13 逐字对齐 stages.ts；finalize.py:39 requirement→S2_design 为基准）
-- [ ] AgentRun tool_calls/prompt_snapshot 在真实 provider 下采集（mock anthropic）+ 并发 contextvar 隔离验证
-- [ ] 端点契约：pause/resume/rerun + autonomy-policy GET|PUT + taskgraph GET
-- [ ] 前端观测台写操作 + 自治度选择器 + TaskGraph 交互冒烟 + typecheck/lint
-- [ ] 回归：`backend/tests/test_integration.py` 不退化；Planner 关闭时 P0 顺序流不变
+- [x] PlannerService 拆图单测 + _stub_plan 确定性（双跑结构一致）（test_plan_taskgraph 7 / test_planner 10）
+- [x] PlanValidator 校验单测（非法用例 + 合法用例）（test_planner）
+- [x] autonomy needs_approval 四档 × ActionKind 查表 + resolve_level scope 继承（test_autonomy 42）
+- [x] ResumableScheduler 暂停/恢复/单步/改输入重跑（含脏传播）+ checkpoint 冷启动恢复（test_scheduler 16）
+- [x] stage_map 一致性（STAGE_13 逐字对齐 stages.ts）（test_stage_map 27）
+- [x] AgentRun tool_calls/prompt_snapshot 收集 + 并发 contextvar 隔离（test_run_collect 8）
+- [x] 端点契约：pause/resume/rerun + autonomy-policy GET|PUT + taskgraph GET（test_taskgraph_api 9）+ 接线 test_wire_planner 5 + test_autonomy_wire 7
+- [x] 前端观测台写操作 + 自治度选择器 + TaskGraph + typecheck/lint（⑬ 对抗审查亲验绿）
+- [x] 回归：后端全量 pytest 143 绿（含 test_integration 13）；Planner 关闭时 P0 顺序流不变
 
 ## 8. 风险与回滚方案
 - **R1-1 复用面误判**：DagScheduler 零调用方零测试，`_toposort` 之外的 run/_exec 不可信任，复用面**务必限定 `_toposort`**，不可假设「喂 deps 就能跑」。
