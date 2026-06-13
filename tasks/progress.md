@@ -3,7 +3,7 @@
 > 本文件是 sf-mini「确定性流水线引擎 → 多 Agent 协作软件工厂」重构的总进度看板。
 > 每个 Phase 的细化内容见同目录 `P0`–`P6` 文件（忠实复刻《Phase 细化工作簿》定稿 + 进度字段 + 评审追加）。
 > **维度区分**：Phase（P0–P6）= 重构本系统的**建设阶段**；STAGE（13 阶段）= 系统对外产出的**产品阶段**。两者不同维度。
-> 最近更新：2026-06-14（P1a AgentRun 观测完成：后端双路径埋点 + 只读端点 + 13 测试绿、前端观测台 typecheck/lint 绿；下一步 P1b）。
+> 最近更新：2026-06-14（P1a 完成；**P1b 细化评审通过**：7 维度 agent team 源码调研产出 10 项细化，D1~D6 全部采纳推荐定案，转开工，实现顺序见「当前焦点」）。
 
 ---
 
@@ -45,7 +45,7 @@
 
 - [~] **P0 内核迁移** — agent-service `pi-agent-core → pi-coding-agent`：**核心完整完成 + 真实出字验证（26/26 带 key 全绿）**（剩工具/钩子/HITL 真触发冒烟，已记录为可选深化见 [doc/P0-可选深化-待验证项.md](../doc/P0-可选深化-待验证项.md)；B→A 删 core 挂 P2 后）→ [P0-内核迁移.md](./P0-内核迁移.md)
 - [x] **P1a AgentRun 观测**（记录 + 最小时间线，无 Planner）— **✅ 完成**（后端实体+双路径埋点+只读端点+13 测试绿；前端观测台 typecheck/lint 绿）→ [P1a-AgentRun观测.md](./P1a-AgentRun观测.md)
-- [ ] **P1b Planner + 任务图 + 4 档自治度**（依赖 P1a）→ [P1-Planner与观测台.md](./P1-Planner与观测台.md)
+- [~] **P1b Planner + 任务图 + 4 档自治度**（依赖 P1a）— **细化评审通过（D1~D6 定案），开工中** → [P1b-Planner与自治度.md](./P1b-Planner与自治度.md)（基线 [P1-Planner与观测台.md](./P1-Planner与观测台.md)）
 - [ ] **P2 Critic 评审 + 返工环 + 黑板 A2A** → [P2-Critic与黑板.md](./P2-Critic与黑板.md)
 - [ ] **P3 真 Agent 化阶段 3「设计」** → [P3-设计阶段.md](./P3-设计阶段.md)
 - [ ] **P4 真 Agent 化阶段 4-6「开发/审查/单测」** → [P4-开发审查单测.md](./P4-开发审查单测.md)
@@ -65,7 +65,7 @@
 |---|---|---|---|---|---|
 | P0 | 内核迁移与真 Agent 化 | ✅ 核心完成（剩可选深化） | 中 | 无（起点） | P0-内核迁移.md |
 | P1a | AgentRun 观测（记录 + 最小时间线，无 Planner） | ✅ 完成 | 中 | P0 | P1a-AgentRun观测.md |
-| P1b | Planner + 任务图 + 4 档自治度 | 未开始 | 大 | P1a | P1-Planner与观测台.md |
+| P1b | Planner + 任务图 + 4 档自治度 | 🔨 细化评审通过·开工中 | 大 | P1a | P1b-Planner与自治度.md |
 | P2 | Critic 评审 + 返工环 + 黑板 A2A | 未开始 | 大 | P1 | P2-Critic与黑板.md |
 | P3 | 设计阶段（STAGE 3） | 未开始 | 中-大 | P1+P2 | P3-设计阶段.md |
 | P4 | 开发/审查/单测（STAGE 4-6） | 未开始 | 大 | P1+P2+P3 | P4-开发审查单测.md |
@@ -91,7 +91,10 @@
   - [~] 工具/钩子/HITL 真触发冒烟 — **保留为可选深化**，待验证项与实施方案见 [doc/P0-可选深化-待验证项.md](../doc/P0-可选深化-待验证项.md)；删 core（G6）前一并补。
 - **✅ P1a 已完成（2026-06-14）**：AgentRun 实体 + material主入口/handle/pi-WS 三处埋点 + `agentrun.*` 事件 + 只读端点（13 测试绿、P0 零回归）；前端 L2 入口 → `/p/[pid]/runs` 观测台（列表 + 详情时间线，REST 轮询，typecheck/lint 绿）。详见 [P1a-AgentRun观测.md](./P1a-AgentRun观测.md)。
   - 注：后端运行验证用临时依赖目录 `/tmp/p1a-libs`（本机缺 `python3-venv` 无法建 venv，依赖装临时目录跑 pytest）；前端已 `npm install`。均非仓库产物。
-- **▶ 下一步：P1b**（Planner + TaskGraph + 4 档自治度，依赖 P1a）——开工前先做 10 项细化并评审（铁律）。承接 R1-1（DagScheduler checkpoint/挂起/单步）、R1-2（`services/autonomy.py` 逐动作分级）。core 默认路径全程零回归。
+- **🔨 P1b 进行中（细化评审通过，2026-06-14）**：7 维度 agent team 源码调研产出 10 项细化 [P1b-Planner与自治度.md](./P1b-Planner与自治度.md)，**D1~D6 全部采纳推荐**定案：
+  - D1=B 新建 `orchestrator/scheduler.py`（ResumableScheduler，仅复用 `dag._toposort`，dag.py 不动；checkpoint=TaskGraphNode.status）；D2=A `TaskGraphNode/Edge` 独立表（与「5 步进度条」Task 解耦）；D3=A 统一存 13-stage + 新建 `orchestrator/stage_map.py`（门禁 `to_flow()` 翻 7 段）；D4=B 四档与三档**并存翻译**（不动 hitl_mode）；D5 命名 `manual/low/medium/high`+scope 就近覆盖+缺省 medium；D6=A 纳入纯结构 `PlanValidator`（非 LLM）。
+  - 决定性事实：`DagScheduler`(dag.py:12-64) 是「一把 gather 跑完整图」+**全仓零调用方零测试**的脚手架（唯一净资产 `_toposort`，R1-1 是显式新增非「喂 deps」）；`Task` 表已被进度条占用须独立建表；现网 Semi/Manual 工件路径行为相同不阻断（坐实 R1-2）；pi-coding-agent 内核**无 planner 能力**（仅七工具），Planner 须编排层自建。
+  - **实现顺序**（依赖排序，每步一 commit）：① 三实体+models 登记 → ② stage_map → ③ autonomy → ④ planner+PlanValidator → ⑤ llm.plan_taskgraph(+stub) → ⑥ scheduler 可恢复执行器 → ⑦ state_machine 接 Planner+旁路开关(默认关) → ⑧ 判定点改 needs_approval → ⑨ AgentRun tool_calls/prompt_snapshot 真实收集 → ⑩~⑮ 端点/前端/测试/CI。承重点（⑥执行器、⑧判定点）落库前停下复核。core 默认路径全程零回归。
 
 ---
 
