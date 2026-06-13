@@ -94,9 +94,9 @@
 - **🔨 P1b 进行中（细化评审通过，2026-06-14）**：7 维度 agent team 源码调研产出 10 项细化 [P1b-Planner与自治度.md](./P1b-Planner与自治度.md)，**D1~D6 全部采纳推荐**定案：
   - D1=B 新建 `orchestrator/scheduler.py`（ResumableScheduler，仅复用 `dag._toposort`，dag.py 不动；checkpoint=TaskGraphNode.status）；D2=A `TaskGraphNode/Edge` 独立表（与「5 步进度条」Task 解耦）；D3=A 统一存 13-stage + 新建 `orchestrator/stage_map.py`（门禁 `to_flow()` 翻 7 段）；D4=B 四档与三档**并存翻译**（不动 hitl_mode）；D5 命名 `manual/low/medium/high`+scope 就近覆盖+缺省 medium；D6=A 纳入纯结构 `PlanValidator`（非 LLM）。
   - 决定性事实：`DagScheduler`(dag.py:12-64) 是「一把 gather 跑完整图」+**全仓零调用方零测试**的脚手架（唯一净资产 `_toposort`，R1-1 是显式新增非「喂 deps」）；`Task` 表已被进度条占用须独立建表；现网 Semi/Manual 工件路径行为相同不阻断（坐实 R1-2）；pi-coding-agent 内核**无 planner 能力**（仅七工具），Planner 须编排层自建。
-  - **实现顺序**（依赖排序，每步一 commit）：✅① 三实体+models 登记（6ccf081）→ ✅② stage_map（97f02f9，含 gates 幂等收口；stage_gates 收口推迟见细化）→ ✅③ autonomy（407b969，纯逻辑，接线留⑧）→ ✅⑤ llm.plan_taskgraph+stub（ba571b4，确定性 ord→crd→prd 线性图）→ ✅④ planner+PlanValidator（5bb2232，生成+校验+落库，不执行）→ **▶⑥ scheduler 可恢复执行器（承重·落库前停）** → ⑦ state_machine 接 Planner+旁路开关(默认关) → ⑧ 判定点改 needs_approval（承重·落库前停）→ ⑨ AgentRun tool_calls/prompt_snapshot 真实收集 → ⑩~⑮ 端点/前端/测试/CI。core 默认路径全程零回归。
-  - **进度**：①②③④⑤ 完成（地基三实体 + 阶段键映射 + 四档分级 + Planner/PlanValidator/plan_taskgraph）。后端 **100 测试全绿**（7 plan_taskgraph + 11 planner + 27 stage_map + 42 autonomy + 13 集成回归）。下一步 ⑥ ResumableScheduler（承重：复用 dag._toposort 新增 checkpoint/挂起/单步/改输入重跑，落库前停下复核）。
-  - **待 ⑥⑦ 定**：`TaskGraphNode.input_artifact_ids` 现由 stub 填上游 node_key（非真 Artifact.id），与边依赖冗余；执行器落实时定「edges 为依赖唯一真相 + input_artifact_ids 持真 id」还是保持现状。
+  - **实现顺序**（依赖排序，每步一 commit）：✅① 三实体+models 登记（6ccf081）→ ✅② stage_map（97f02f9，含 gates 幂等收口；stage_gates 收口推迟见细化）→ ✅③ autonomy（407b969，纯逻辑，接线留⑧）→ ✅⑤ llm.plan_taskgraph+stub（ba571b4，确定性 ord→crd→prd 线性图）→ ✅④ planner+PlanValidator（5bb2232，生成+校验+落库，不执行）→ ✅(E1 回改 787b8f0：edges 唯一真相、input_artifact_ids 持真工件留空)→ ✅⑥ scheduler 可恢复执行器（442f685，机制+stub runner+对抗审查修 2 high）→ **▶⑦ state_machine 接 Planner+旁路开关(planner_enabled 默认 False) + 真 per-node runner（节点执行体包 record_agent_run）（承重·落库前停）** → ⑧ 判定点改 needs_approval（承重·落库前停）→ ⑨ AgentRun tool_calls/prompt_snapshot 真实收集 → ⑩~⑮ 端点/前端/测试/CI。core 默认路径全程零回归。
+  - **进度**：①②③④⑤⑥ 完成（地基三实体 + 阶段键映射 + 四档分级 + Planner/PlanValidator/plan_taskgraph + 可恢复执行器机制）。后端 **115 测试全绿**（16 scheduler + 10 planner + 7 plan_taskgraph + 27 stage_map + 42 autonomy + 13 集成回归）。下一步 ⑦ 接线（承重）。
+  - **决策已定**：E1=A（edges 唯一真相、input_artifact_ids 持真 Artifact.id 由执行器⑦回填）；E2=A（⑥ 先机制+stub runner，真 per-node 执行移⑦）。
 
 ---
 

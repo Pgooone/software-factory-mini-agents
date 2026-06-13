@@ -87,7 +87,7 @@
 - [x] ③ `services/autonomy.py`：AutonomyLevel/ActionKind + needs_approval() 纯函数 + resolve_level() scope 就近覆盖 + 三档↔四档翻译 — **✅ 42 单测全绿（commit 407b969）**；接线判定点留 ⑧。
 - [x] ④ `orchestrator/planner.py`：PlannerService（阶段目标→调 LLM→解析→落 TaskGraphNode/Edge）+ PlanValidator 纯函数（D6） — **✅ 11 单测全绿（commit 5bb2232）**。⚠️ **待 ⑥⑦ 定**：`input_artifact_ids` stub 填上游 node_key（非真 Artifact.id），与边依赖冗余；现按「图内自洽」校验，真 Artifact 存在性 + edges/ids 取舍留执行器落实时定。
 - [x] ⑤ `core/llm.py`：新增 `plan_taskgraph(stage,goal,context)->dict` + `_stub_plan`（四级回落，stub 产确定性线性图）— **✅ 7 单测全绿（commit ba571b4）**；Planner 提示走 inline 默认，DB 槽位(⑩)后补。
-- [ ] ⑥ `orchestrator/scheduler.py`：ResumableScheduler（复用 dag._toposort + checkpoint/挂起/单步/改输入重跑驱动循环；节点执行体用 P1a record_agent_run 包裹；消费 autonomy.needs_approval）
+- [x] ⑥ `orchestrator/scheduler.py`：ResumableScheduler（复用 dag._toposort + checkpoint/挂起/单步/改输入重跑 + autonomy.needs_approval 门控 + 可插拔 runner/stub_runner）— **✅ 16 单测 + 全套 115 绿（commit 442f685）**。E2=A：本步仅 stub runner；**节点执行体包 record_agent_run + 真 per-node runner 移 ⑦**。对抗审查修 2 high（resume 门控 / pause 不覆盖终态）+ med3（404）。
 - [ ] ⑦ `state_machine.py` handle requirement 分支（:224-271）插 Planner 路径 + 旁路开关（else 保留现顺序流）
 - [ ] ⑧ 判定点改造：state_machine.py:573 / delegate/service.py:22,39 / gates.py:19 改调 needs_approval
 - [ ] ⑨ AgentRun tool_calls/prompt_snapshot 真实收集（contextvar 通道 llm.py↔agent_run.py）
