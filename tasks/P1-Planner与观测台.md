@@ -102,3 +102,26 @@
 ### R1-4【中】明确旧状态机的退役时点
 - **问题**：子页 D §1.4 称硬编码状态机「**退役**」，本 Phase 回滚栏又说「Planner **可旁路**、沿用 P0 顺序执行」——**何时真正删旧状态机全文未定**，重演内核 B→A 极力避免的「长期双路径」陷阱。
 - **修正**：[ ] 仿内核 A 阶段设一个**显式「删除旧 state_machine 推进逻辑」关卡**（建议挂在 P2 评审-返工闭环稳定之后），写明触发条件与回滚边界。
+
+---
+
+## 📐 P1a / P1b 拆分说明（2026-06-13 采纳 G4/R1-3 · 追加，不改冻结基线）
+
+> 用户 2026-06-13 拍板采纳 R1-3 拆分。本节把上方冻结基线的 WBS/DoD 划归 P1a / P1b 两个子阶段，
+> 依赖链 `P0 → P1a → P1b → P2`。**P1a 详细 10 项细化将单独产出并评审，评审通过方可开工编码**（项目铁律）。
+
+### P1a — AgentRun 观测（先做，无 Planner，低风险高价值）
+- **核心**：在 P0 现有「顺序执行 material/requirement」之上，把每次 Agent 执行记录为一等实体 AgentRun 并最小可视化；**不引入 Planner / 动态 DAG / 四档自治**。
+- **归入 WBS**：①（仅 `AgentRun` 实体，不含 TaskGraphNode/Edge）、③ 包装 material/requirement 执行为 AgentRun、⑤ `agentrun.*` SSE 事件、⑥ 前端观测台（AgentRun 列表 + 详情抽屉 + **只读时间线**）。
+- **不做**：Planner、TaskGraph、AutonomyPolicy、暂停/改输入/重跑（依赖执行器 checkpoint，属 P1b）。
+- **DoD 子集**：每次 Agent 执行生成可查 AgentRun（完整输入→输出数据流）；`agentrun.*` 入白名单 + 文档更新；core/coding/stub 端到端可复现。
+
+### P1b — Planner + 任务图 + 4 档自治度（依赖 P1a）
+- **归入 WBS**：①（`TaskGraphNode`/`TaskGraphEdge`/`AutonomyPolicy` 实体）、② `PlannerService`、④ AutonomyPolicy 解析、⑦ CI。
+- **承接评审项**：R1-1（给 `DagScheduler` 增 checkpoint/挂起/单步，支撑暂停/改输入/重跑 + 全手动单步）、R1-2（`services/autonomy.py` 逐动作分级：低/中）、R1-3 后半（评估极简 Critic 前移给 Planner 兜底）。
+- **DoD 子集**：Planner 产出可执行 TaskGraph 落库经 `DagScheduler` 执行；四档自治逐 Agent 生效；暂停/改输入/重跑可用。
+
+### 落点提醒（沿用上方关键事实更正）
+- AutonomyPolicy → `services/autonomy.py`（勿并入 `policy.py`）。
+- TaskGraph 是 `DagScheduler` 的持久化建模层，勿重造执行器。
+- `AgentRun.stage` 存 13-stage key，门禁用 STAGE_FLOW 7 段，P1a 即需建映射表。

@@ -3,7 +3,7 @@
 > 本文件是 sf-mini「确定性流水线引擎 → 多 Agent 协作软件工厂」重构的总进度看板。
 > 每个 Phase 的细化内容见同目录 `P0`–`P6` 文件（忠实复刻《Phase 细化工作簿》定稿 + 进度字段 + 评审追加）。
 > **维度区分**：Phase（P0–P6）= 重构本系统的**建设阶段**；STAGE（13 阶段）= 系统对外产出的**产品阶段**。两者不同维度。
-> 最近更新：2026-06-13（P0 核心完整收尾：真实 DeepSeek 出字（requirement+material）+ G1 结构化断言补强，全量 26/26 带 key 全绿）。
+> 最近更新：2026-06-13（P0 核心完整收尾 + 真出字 requirement+material，全量 26/26 带 key 全绿；已采纳 G4 转 P1，拆 P1a 观测/P1b Planner）。
 
 ---
 
@@ -11,7 +11,7 @@
 
 - **活动仓库**：`重构后/`（git 仓库；工作空间根 `sf-mini/` 不是 git）。母体只读第一权威：`重构前源代码/software-factory-mini-master/`。
 - **当前状态**：**P0 核心完整收尾、真实验证**。`agent-service` 内核 `pi-agent-core → pi-coding-agent` 已做实（`src/kernel/codingSession.ts` 的 `CodingAgentSession`，387 行，实现 `IAgentSession` 全部方法）；coding 内核经**真 DeepSeek 端到端产出规范 CRD**（`CR-` 编号 + 上溯到真实上游 `R-`，G1 结构化断言已补强为 schema+上溯链、连跑稳健通过）；material 阶段（`runStructure`）亦真出字冒烟通过；**全量 26 测试带 key 全绿（0 skip）、tsc 绿、core 默认路径零回归**（`AGENT_KERNEL` 默认 core，coding 可选回落）。
-- **下一步**（详见「三、当前焦点」）：P0 收尾（工具/钩子/HITL 行为对齐冒烟，需后端起服务，可选深化）→ 转 **P1**（建议先按 G4 拆 P1a 观测 / P1b Planner）。B→A 删 core 阶段挂 P2 后（G6）。
+- **下一步**（详见「三、当前焦点」）：**P0 已收尾**（工具/钩子真触发保留为可选深化，记录见 [doc/P0-可选深化-待验证项.md](../doc/P0-可选深化-待验证项.md)）→ **转 P1，已采纳 G4 拆 P1a（先观测）/ P1b（后 Planner）**，P1a 待细化评审后开工。B→A 删 core 挂 P2 后（G6）。
 - **关键文档**：决策 `doc/决策记录.md`；P0 依据 `doc/P0.0-迁移映射表与spike结论.md` / `doc/P0.0a-整轮结束边界-定案.md` / `doc/P0-内核API实现指南.md` / `doc/P0-主体迁移-实现计划.md`；各 Phase 细化 `tasks/P0`–`P6.md`。
 - **如何验证 / 运行**（cwd=`重构后/agent-service`）：
   - 类型检查：`npm run build`；全量测试：`npm test`（26 项，无 key 时 2 个 coding 冒烟 skip）。
@@ -30,7 +30,7 @@
 
 **严重级（强烈建议纳入）**
 - [ ] **G3 「复用」需正名为「扩展」**：DagScheduler 缺 checkpoint/挂起/单步（→ P1 R1-1）；policy 重试 ≠ 反馈式返工（→ P2 R2-1）；3 档 HITL → 4 档自治度缺逐动作分级（→ P1 R1-2）。三处都要在工作簿**显式计入新增工作量**。
-- [ ] **G4 重排 + 拆分降风险**：Planner（P1）先于 Critic（P2）裸奔；观测台却压到 P6（最难调试的 P2–P5 反而工具最弱）。建议拆 **P1a（AgentRun 观测，无 Planner）/ P1b（Planner+自治度）**，并把最小时间线观测前移（→ P1 R1-3、P6 R6-1）。
+- [x] **G4（已采纳·2026-06-13 拍板）重排 + 拆分降风险**：Planner（P1）先于 Critic（P2）裸奔、观测台压到 P6（最难调试的 P2–P5 反而工具最弱）。**已拆 P1a（AgentRun 观测，无 Planner）/ P1b（Planner+自治度）**，最小时间线观测前移（→ P1 R1-3、P6 R6-1）。
 - [ ] **G5 设 MVP 与去留关卡**：全线严格线性、P0+P1 做完前无可交付。建议把 **P0–P2 定为 MVP v1**（2 阶段真 Agent + 观测 + 评审返工闭环），P2 后**显式 go/no-go** 再决定是否吃下重量级 P3–P6。AgentRun 数据模型/前端观测台脚手架可与 P0 **并行**起步。
 
 **中 / 轻级**
@@ -43,8 +43,9 @@
 
 ## 一、模块完成清单（Phase 级 · 顺序推进）
 
-- [~] **P0 内核迁移** — agent-service `pi-agent-core → pi-coding-agent`：**核心完整完成 + 真实出字验证（26/26 带 key 全绿）**（剩工具/钩子/HITL 真触发冒烟，可选深化；B→A 删 core 挂 P2 后）→ [P0-内核迁移.md](./P0-内核迁移.md)
-- [ ] **P1 Planner + 任务图 + 观测台 + 4 档自治度** → [P1-Planner与观测台.md](./P1-Planner与观测台.md)
+- [~] **P0 内核迁移** — agent-service `pi-agent-core → pi-coding-agent`：**核心完整完成 + 真实出字验证（26/26 带 key 全绿）**（剩工具/钩子/HITL 真触发冒烟，已记录为可选深化见 [doc/P0-可选深化-待验证项.md](../doc/P0-可选深化-待验证项.md)；B→A 删 core 挂 P2 后）→ [P0-内核迁移.md](./P0-内核迁移.md)
+- [ ] **P1a AgentRun 观测**（记录 + 最小时间线，无 Planner）← **下一步开工（先细化评审）** → [P1-Planner与观测台.md](./P1-Planner与观测台.md)（文末含 P1a/P1b 拆分说明）
+- [ ] **P1b Planner + 任务图 + 4 档自治度**（依赖 P1a）→ [P1-Planner与观测台.md](./P1-Planner与观测台.md)
 - [ ] **P2 Critic 评审 + 返工环 + 黑板 A2A** → [P2-Critic与黑板.md](./P2-Critic与黑板.md)
 - [ ] **P3 真 Agent 化阶段 3「设计」** → [P3-设计阶段.md](./P3-设计阶段.md)
 - [ ] **P4 真 Agent 化阶段 4-6「开发/审查/单测」** → [P4-开发审查单测.md](./P4-开发审查单测.md)
@@ -63,14 +64,15 @@
 | Phase | 标题 | 状态 | 工作量 | 前置依赖 | 文件 |
 |---|---|---|---|---|---|
 | P0 | 内核迁移与真 Agent 化 | ✅ 核心完成（剩可选深化） | 中 | 无（起点） | P0-内核迁移.md |
-| P1 | Planner + 任务图 + 观测台 + 4 档自治度 | 未开始 | 大 | P0 | P1-Planner与观测台.md |
+| P1a | AgentRun 观测（记录 + 最小时间线，无 Planner） | 细化中 | 中 | P0 | P1-Planner与观测台.md |
+| P1b | Planner + 任务图 + 4 档自治度 | 未开始 | 大 | P1a | P1-Planner与观测台.md |
 | P2 | Critic 评审 + 返工环 + 黑板 A2A | 未开始 | 大 | P1 | P2-Critic与黑板.md |
 | P3 | 设计阶段（STAGE 3） | 未开始 | 中-大 | P1+P2 | P3-设计阶段.md |
 | P4 | 开发/审查/单测（STAGE 4-6） | 未开始 | 大 | P1+P2+P3 | P4-开发审查单测.md |
 | P5 | 后置阶段（STAGE 7-13）+ 能力进化 | 未开始 | 很大 | P1~P4 | P5-后置阶段与能力进化.md |
 | P6 | 协作看板/观测台前端 | 未开始 | 大 | P1~P5 | P6-协作看板前端.md |
 
-依赖链（严格线性）：`P0 → P1 → P2 → P3 → P4 → P5 → P6`。
+依赖链（严格线性）：`P0 → P1a → P1b → P2 → P3 → P4 → P5 → P6`。
 
 ---
 
@@ -84,11 +86,13 @@
   - [x] **API 调研 + 决策**（ultracode 8-Agent 钉死 7 块 API）→ [doc/P0-内核API实现指南.md](./../doc/P0-内核API实现指南.md)，B1–B5 全部定案。
   - [x] **②–⑧ CodingAgentSession 做实**（`codingSession.ts` 387 行）：构造装配 + 事件映射 + 4 钩子 + before_agent_start 提示词覆写 + run·post 方法 + 技能·中断。离线构造冒烟 READY_OK、tsc + 测试绿、core 零回归。
   - [x] 子步骤⑨ **真实「出字」冒烟 + G1 结构化断言（已补强）通过**：`coding-kernel.smoke.test.ts`（key 门控），真 DeepSeek `deepseek-v4-pro` 约 2.8s 产出规范 CRD（`CR-001..003` + 上溯到真实 `R-001..003`），`message.delta`/`message.end` 事件齐全。G1 断言已从「仅 CR-/『上溯』字样」补强为 **schema 格式（#/## 分节 + 列表）+ 上溯到真实上游 R- 编号**，连跑两次稳健；material 阶段（`runStructure`）亦补真出字冒烟（schema 格式，落 `{_raw}`）；**全量 26 测试带 key 全绿（0 skip）**。
-- **下一步（P0 收尾 → P1）**：
-  - [ ] （可选深化）工具/钩子/HITL **行为对齐**冒烟——需后端起服务（工具 callBackend 到 FastAPI internal/*）才能触发真工具调用，验证 pathGuard/audit/HITL 实际拦截。
-  - [x] runStructure（material）真出字冒烟 — **已完成**（schema 格式断言通过，无结构化工具回填时落 `{_raw}`，与 core 一致）。
-  - [ ] 转 **P1**：建议先按 **G4 拆 P1a（AgentRun 观测，无 Planner）/ P1b（Planner+自治度）**，详见 [P1-Planner与观测台.md](./P1-Planner与观测台.md) 及其评审追加。
-  - 关键节点会停下汇报；core 默认路径全程零回归。
+- **✅ P0 已收尾（2026-06-13 拍板转 P1）**：
+  - [x] runStructure（material）真出字冒烟 — 已完成（schema 格式断言，落 `{_raw}`）。
+  - [~] 工具/钩子/HITL 真触发冒烟 — **保留为可选深化**，待验证项与实施方案见 [doc/P0-可选深化-待验证项.md](../doc/P0-可选深化-待验证项.md)；删 core（G6）前一并补。
+- **▶ 当前：转 P1，已采纳 G4 拆 P1a / P1b**：
+  - **P1a**（AgentRun 观测，无 Planner）= 下一步开工。按铁律**先做 10 项细化并评审通过，再编码**。
+  - **P1b**（Planner + 任务图 + 4 档自治度）依赖 P1a。
+  - 拆分说明与评审追加见 [P1-Planner与观测台.md](./P1-Planner与观测台.md)；关键节点停下汇报；core 默认路径全程零回归。
 
 ---
 
