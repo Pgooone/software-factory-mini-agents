@@ -88,7 +88,7 @@
 - [x] ④ `orchestrator/planner.py`：PlannerService（阶段目标→调 LLM→解析→落 TaskGraphNode/Edge）+ PlanValidator 纯函数（D6） — **✅ 11 单测全绿（commit 5bb2232）**。⚠️ **待 ⑥⑦ 定**：`input_artifact_ids` stub 填上游 node_key（非真 Artifact.id），与边依赖冗余；现按「图内自洽」校验，真 Artifact 存在性 + edges/ids 取舍留执行器落实时定。
 - [x] ⑤ `core/llm.py`：新增 `plan_taskgraph(stage,goal,context)->dict` + `_stub_plan`（四级回落，stub 产确定性线性图）— **✅ 7 单测全绿（commit ba571b4）**；Planner 提示走 inline 默认，DB 槽位(⑩)后补。
 - [x] ⑥ `orchestrator/scheduler.py`：ResumableScheduler（复用 dag._toposort + checkpoint/挂起/单步/改输入重跑 + autonomy.needs_approval 门控 + 可插拔 runner/stub_runner）— **✅ 16 单测 + 全套 115 绿（commit 442f685）**。E2=A：本步仅 stub runner；**节点执行体包 record_agent_run + 真 per-node runner 移 ⑦**。对抗审查修 2 high（resume 门控 / pause 不覆盖终态）+ med3（404）。
-- [ ] ⑦ `state_machine.py` handle requirement 分支（:224-271）插 Planner 路径 + 旁路开关（else 保留现顺序流）
+- [x] ⑦ `state_machine.py` 接 Planner（run_planned_stage + 真 per-node runner）+ `planner_enabled` 旁路开关（默认关，handle "gen" 守卫分支）— **✅ 5 用例 + 全套 120 绿（commit 4a397f6）**。对抗审查照出 expire_on_commit=True 脆弱点，修 scheduler._exec_node 重取新鲜节点 / RunHandle.run_id / _save_requirement 缓存 art_id（既有潜在 bug）。设计：节点产出经 agent_run_id→AgentRun.output_artifact_id；level 回落 from_hitl_mode。
 - [ ] ⑧ 判定点改造：state_machine.py:573 / delegate/service.py:22,39 / gates.py:19 改调 needs_approval
 - [ ] ⑨ AgentRun tool_calls/prompt_snapshot 真实收集（contextvar 通道 llm.py↔agent_run.py）
 - [ ] ⑩ `services/prompt_seed.py` SLOTS/SYSTEM_DEFAULTS 新增 `orchestrator.planner` 槽位
