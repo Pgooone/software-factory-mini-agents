@@ -10,17 +10,21 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models.entities import Project, Artifact, ArtifactVersion, AgentPromptBinding
-from ..core.llm import MATERIAL_SYSTEM, _REQ_PROMPT
+from ..core.llm import MATERIAL_SYSTEM, _REQ_PROMPT, _PLAN_PROMPT
 
 CONTAINER_NAME = "__agent_prompts__"
 
-# 5 个子 Agent 槽位（资料：文件解析/内容解析；需求：CRD/PRD/RTM）
+# 6 个子 Agent 槽位（资料：文件解析/内容解析；需求：CRD/PRD/RTM；编排：Planner）。
+# P1b⑩ 追加 orchestrator.planner：llm.plan_taskgraph 已用 get_active_prompt("orchestrator.planner")
+# 读取（llm.py:740），此前缺 DB 种子故只能回落 inline _PLAN_PROMPT；本槽位落库后，
+# load_active_prompts 经 SLOT_KEYS 把其内容注入 contextvar，使 Planner 系统提示可被前端编辑覆盖。
 SLOTS: list[tuple[str, str]] = [
     ("material.file_parse", "资料阶段 · 文件解析"),
     ("material.content_parse", "资料阶段 · 内容解析"),
     ("requirement.crd", "需求阶段 · 客户需求 CRD"),
     ("requirement.prd", "需求阶段 · 产品需求 PRD"),
     ("requirement.rtm", "需求阶段 · 需求矩阵 RTM"),
+    ("orchestrator.planner", "编排阶段 · 任务图规划 Planner"),
 ]
 SLOT_KEYS = {s for s, _ in SLOTS}
 
@@ -35,6 +39,7 @@ SYSTEM_DEFAULTS: dict[str, str] = {
     "requirement.crd": _REQ_PROMPT["crd"],
     "requirement.prd": _REQ_PROMPT["prd"],
     "requirement.rtm": _RTM_DEFAULT,
+    "orchestrator.planner": _PLAN_PROMPT,  # ⑩：默认值取 llm._PLAN_PROMPT（要求 LLM 输出 TaskGraph JSON 契约）
 }
 
 

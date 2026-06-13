@@ -21,6 +21,8 @@ from . import (
     agent_prompts,
     skills,
     agent_runs,
+    taskgraph,
+    autonomy,
 )
 
 router = APIRouter()
@@ -44,5 +46,7 @@ for _m in (
     agent_prompts,
     skills,
     agent_runs,
+    taskgraph,
+    autonomy,
 ):
     router.include_router(_m.router)

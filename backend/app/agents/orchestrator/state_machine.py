@@ -386,32 +386,45 @@ class Orchestrator:
 
         return runner
 
-    async def run_planned_stage(self, pid, stage, goal, session_id, hitl) -> dict:
-        """F1：规划一个阶段的 TaskGraph 并用 ResumableScheduler 自治执行。
+    async def _resolve_stage_level(self, pid, stage, agent_role, hitl) -> str:
+        """解析某 (pid, stage, agent_role) 语境的四档自治档位（P1b⑫ 抽取共用）。
 
-        - level 解析：查该 pid 的 AutonomyPolicy 行 → resolve_level(agent_role,stage)；
-          **无策略行时回落 from_hitl_mode(hitl)**（注释记录：AutonomyPolicy 表常为空，
-          回落到现网 HITL 三档翻译的四档语义，保持与会话 hitl 一致）。
-        - PlannerService.plan 产图；空图（非 requirement 阶段占位）直接返回提示。
-        - ResumableScheduler(runner=本阶段真 runner, level).run(graph_id) → 状态快照。
-        返回 {"graph_id", "statuses"}。
+        从 run_planned_stage 抽取的私有 helper：查该 pid 的 AutonomyPolicy 行 →
+        resolve_level(agent_role, stage, default=None) → **无匹配时回落
+        from_hitl_mode(hitl)**（AutonomyPolicy 表常为空；default=None 区分「无匹配」
+        与显式 medium，与 ⑧ effective_approval H1 同源，避免误落 medium 丢 Semi 的
+        pending）。run_planned_stage / resume_node / rerun_node 三处共用，避免重复
+        （重构属性改动，注释记录依据：细化 §4 + 母体 effective_approval 范式）。
         """
         # 延迟 import（仅 planner 路径用，零回归：默认路径不触发本导入）
         from ...models.entities import AutonomyPolicy
         from ...services.autonomy import resolve_level, from_hitl_mode
-        from .planner import PlannerService
-        from .scheduler import ResumableScheduler
 
         policies = (
             await self.db.execute(
                 select(AutonomyPolicy).where(AutonomyPolicy.project_id == pid)
             )
         ).scalars().all()
-        # 无匹配 policy（含表空）回落 from_hitl_mode，避免存在不匹配 policy 时误落
-        # medium（与 ⑧ effective_approval H1 同源：default=None 区分「无匹配」与显式 medium）。
-        level = (
-            resolve_level(policies, agent_role="agent:requirement", stage=stage, default=None)
+        return (
+            resolve_level(policies, agent_role=agent_role, stage=stage, default=None)
             or from_hitl_mode(hitl)
+        )
+
+    async def run_planned_stage(self, pid, stage, goal, session_id, hitl) -> dict:
+        """F1：规划一个阶段的 TaskGraph 并用 ResumableScheduler 自治执行。
+
+        - level 解析：复用 _resolve_stage_level（AutonomyPolicy 就近覆盖，无匹配回落
+          from_hitl_mode(hitl)）。
+        - PlannerService.plan 产图；空图（非 requirement 阶段占位）直接返回提示。
+        - ResumableScheduler(runner=本阶段真 runner, level).run(graph_id) → 状态快照。
+        返回 {"graph_id", "statuses"}。
+        """
+        # 延迟 import（仅 planner 路径用，零回归：默认路径不触发本导入）
+        from .planner import PlannerService
+        from .scheduler import ResumableScheduler
+
+        level = await self._resolve_stage_level(
+            pid, stage, "agent:requirement", hitl
         )
 
         graph = await PlannerService(self.db).plan(pid, stage, goal)
@@ -423,6 +436,68 @@ class Orchestrator:
         runner = self._make_requirement_runner(pid, session_id, hitl, level)
         statuses = await ResumableScheduler(self.db, runner=runner, level=level).run(graph_id)
         return {"graph_id": graph_id, "statuses": statuses}
+
+    # ---- P1b⑫.1 节点级执行入口（resume/rerun 以 TaskGraphNode 为单元）----
+    # 设计依据（主控定案）：scheduler 的操作单元是 TaskGraphNode；AgentRun 是观测记录、
+    # TaskGraphNode 是执行单元，前端经 node.agent_run_id 关联二者。resume/rerun 用
+    # session_id=None（无实时 SSE，REST 轮询消费，沿用 P1a D1）；hitl 取项目 hitl_mode，
+    # level 经 _resolve_stage_level 解析（无匹配回落 from_hitl_mode）。
+    async def _node_pid_hitl(self, node):
+        """从一个 TaskGraphNode 取 (pid, project.hitl_mode)（commit 前缓存所需值）。"""
+        from ...models.entities import Project
+
+        pid = node.project_id
+        proj = await self.db.get(Project, pid) if pid else None
+        hitl = (proj.hitl_mode if proj and proj.hitl_mode else None) or "Semi"
+        return pid, hitl
+
+    async def resume_node(self, node_id) -> dict:
+        """续跑一个 paused 节点：解析 hitl/level/runner → ResumableScheduler.resume。
+
+        node 不存在 / 非 paused / 上游未就绪时由 ResumableScheduler.resume 抛 AppError
+        （404/409），透传给调用方。返回驱动下游后的 {node_key: status} 快照。
+        """
+        from ...models.entities import TaskGraphNode
+        from .scheduler import ResumableScheduler
+
+        node = await self.db.get(TaskGraphNode, node_id)
+        if node is None:
+            from ...core.errors import AppError
+
+            raise AppError(404, f"TaskGraphNode {node_id} 不存在")
+        pid, hitl = await self._node_pid_hitl(node)
+        level = await self._resolve_stage_level(
+            pid, "requirement", "agent:requirement", hitl
+        )
+        runner = self._make_requirement_runner(pid, None, hitl, level)
+        return await ResumableScheduler(self.db, runner=runner, level=level).resume(node_id)
+
+    async def rerun_node(self, node_id, input_snapshot=None) -> dict:
+        """改输入重跑一个节点：rerun 重置目标+脏传播下游 → run 驱动重跑。
+
+        - 解析 hitl/level/runner（同 resume_node）。
+        - sched.rerun(node_id, input_snapshot) 把目标节点回 pending、attempt+1、写
+          input_snapshot 并脏传播下游（不自动驱动，单一职责）。
+        - 随后 sched.run(node.graph_id) 驱动重跑（high 档自治跑完；manual 档会再 paused）。
+        node 不存在由 db.get→AppError 404。返回 run 后的 {node_key: status} 快照。
+        """
+        from ...models.entities import TaskGraphNode
+        from .scheduler import ResumableScheduler
+
+        node = await self.db.get(TaskGraphNode, node_id)
+        if node is None:
+            from ...core.errors import AppError
+
+            raise AppError(404, f"TaskGraphNode {node_id} 不存在")
+        graph_id = node.graph_id  # commit 前缓存 graph_id（rerun 内会 commit，expire 坑）
+        pid, hitl = await self._node_pid_hitl(node)
+        level = await self._resolve_stage_level(
+            pid, "requirement", "agent:requirement", hitl
+        )
+        runner = self._make_requirement_runner(pid, None, hitl, level)
+        sched = ResumableScheduler(self.db, runner=runner, level=level)
+        await sched.rerun(node_id, input_snapshot)
+        return await sched.run(graph_id)
 
     # ---- 会话级模型选择（问题2）----
     async def _inject_active_model(self, pid, session_id):
