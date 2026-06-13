@@ -10,6 +10,11 @@ STAGE_FLOW = ["S0", "material", "requirement", "S2_design", "S3_dev", "S4_test",
 
 
 async def try_advance(db: AsyncSession, pid: str, from_stage: str, to_stage: str) -> dict:
+    # P1b·WBS② 收口：先把 13-stage key 归一为 7 段（to_flow 对 7 段键幂等，
+    # 当前到达门禁的都是 7 段键，故此收口不改变现有行为）。
+    from .stage_map import to_flow
+
+    from_stage, to_stage = to_flow(from_stage), to_flow(to_stage)
     if from_stage not in STAGE_FLOW or to_stage not in STAGE_FLOW:
         raise AppError(422, f"unknown stage {from_stage}->{to_stage}", "GATE_BLOCKED")
     i, j = STAGE_FLOW.index(from_stage), STAGE_FLOW.index(to_stage)
