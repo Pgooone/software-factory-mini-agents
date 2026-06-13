@@ -201,6 +201,35 @@ class StageGate(Base):
 
 
 # ---------------------------------------------------------------------------
+# AgentRun 观测（P1a · 单次 Agent 运行记录）
+# ---------------------------------------------------------------------------
+class AgentRun(Base):
+    """单次 Agent 运行的观测记录（P1a：AgentRun 一等实体）。
+
+    在 P0 现有「顺序执行 material/requirement」之上**旁路**记录每次 Agent 执行，
+    供观测台只读展示。``tool_calls`` / ``prompt_snapshot`` 在 P1a 为降级字段
+    （详见 tasks/P1a-AgentRun观测.md D3），真实收集留 P1b。
+    ``output_artifact_id`` 用软引用 String(36)（先落库 running、产出后回填，失败不级联删）。
+    """
+
+    __tablename__ = "agent_run"
+    __table_args__ = (Index("idx_agent_run_proj", "project_id", "stage", "created_at"),)
+    id: Mapped[str] = PK()
+    project_id: Mapped[str] = FK("project.id")
+    stage: Mapped[str | None]
+    agent_role: Mapped[str]
+    input_artifact_ids: Mapped[list] = mapped_column(JSON, default=list)
+    prompt_snapshot: Mapped[str | None] = mapped_column(Text)
+    tool_calls: Mapped[list] = mapped_column(JSON, default=list)
+    output_artifact_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    status: Mapped[str] = mapped_column(String, default="pending")  # pending|running|succeeded|failed|cancelled
+    autonomy_level: Mapped[str] = mapped_column(String, default="semi")
+    timing: Mapped[dict | None] = mapped_column(JSON, default=None, nullable=True)
+    created_at = created()
+    updated_at = updated()
+
+
+# ---------------------------------------------------------------------------
 # 通知中心（M4 P2 5.1）
 # ---------------------------------------------------------------------------
 class Notification(Base):

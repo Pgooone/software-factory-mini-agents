@@ -20,6 +20,7 @@ from . import (
     capability,
     agent_prompts,
     skills,
+    agent_runs,
 )
 
 router = APIRouter()
@@ -42,5 +43,6 @@ for _m in (
     capability,
     agent_prompts,
     skills,
+    agent_runs,
 ):
     router.include_router(_m.router)

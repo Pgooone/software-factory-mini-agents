@@ -15,7 +15,7 @@ from typing import AsyncIterator
 
 from ..config import settings
 
-# 七类事件（对齐前端 useSseStream + 骨架 §4.4 + M4 P1-B tool.call）
+# 九类事件（七类基线 + P1a agentrun.created/updated；对齐前端 useSseStream + 骨架 §4.4）
 EVENTS = {
     "message.delta",
     "message.end",
@@ -24,6 +24,8 @@ EVENTS = {
     "hitl.request",
     "stage.gate",
     "tool.call",
+    "agentrun.created",  # P1a 新增：AgentRun 创建（一次 Agent 执行开始）
+    "agentrun.updated",  # P1a 新增：AgentRun 状态变更（含终态 succeeded/failed）
 }
 
 _KEEPALIVE_TIMEOUT = 15.0  # 秒，无事件时发 keepalive
