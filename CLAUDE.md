@@ -74,7 +74,7 @@ bash scripts/test_all.sh                                  # 一键全跑
 - `sse.py` — SSE 通道；`main.py` — 应用装配 + lifespan 建表 + 临时文件清理后台任务；`db_init.py` — `create_all` + 增量列幂等 `ALTER`（本地无 alembic）。
 
 ### 关键贯穿契约
-- **SSE 七事件**（前后端契约，不可随意改名）：`message.delta` / `message.end` / `task.update` / `artifact.created` / `hitl.request` / `stage.gate` / `tool.call`。两个等价端点：`/sessions/{sid}/stream` 与 `/sessions/{sid}/messages/stream`。（2026-06-13 G9 回补：原误记为「六事件」，以 `core/events.py` 白名单七类为准。）
+- **SSE 九事件**（前后端契约，不可随意改名）：`message.delta` / `message.end` / `task.update` / `artifact.created` / `hitl.request` / `stage.gate` / `tool.call` / `agentrun.created` / `agentrun.updated`。两个等价端点：`/sessions/{sid}/stream` 与 `/sessions/{sid}/messages/stream`。（2026-06-13 G9 回补七事件；2026-06-14 P1a 增 `agentrun.*` 两类，以 `core/events.py` 白名单为准。）
 - **HITL 三档**：`Auto`/`Semi`/`Manual`。Semi/Manual 下 Agent 的变更先入 `pending_change`（待定区）+ 发 `hitl.request`，经人工确认才落库；Manual 还会阻断直接返回 `pending_approval`。
 - **RTM 边方向**：`from=下游/子, to=上游/父, relation=derives`；覆盖率门限 **0.85**。
 - **三件套上游链**：`ord → crd → prd`（`UPSTREAM`/`LAYER` 定义在 orchestrator 状态机）。

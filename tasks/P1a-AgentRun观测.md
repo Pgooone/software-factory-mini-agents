@@ -6,7 +6,8 @@
 > **评审通过前不开工编码。**
 
 ## 状态
-- [x] 细化评审通过（2026-06-13 用户拍板：D1 轮询 / D3 降级 / WBS⑦ 含前端，全部采纳推荐）→ 开工中
+- [x] 细化评审通过（2026-06-13 用户拍板：D1 轮询 / D3 降级 / WBS⑦ 含前端，全部采纳推荐）
+- [x] **✅ 实现完成并验证**（后端 13 测试绿含 AgentRun 记录完整性 + 前端 typecheck/lint 绿；material 主入口与 handle/pi-WS 双路径均埋点；五区 layout 零改动、P0 零回归）
 - 前置依赖：P0 完成（✅ 已完成）
 - 阻塞下游：P1b（Planner / 四档自治）、P2+
 
@@ -36,14 +37,14 @@
 - **不做（留 P1b/P6）**：Planner、TaskGraph、AutonomyPolicy 实体与四档自治、暂停/改输入/重跑、toolCalls 真实收集、真实 system prompt 快照、前端 SSE 实时消费（P6）、五区栅格改造（P6）、edit/chat intent 记录（非「产出工件」型执行）。
 
 ## 2. 任务分解（WBS · 可勾选）
-- [ ] ① 后端 `AgentRun` ORM 实体（`entities.py`）+ `models/__init__.py` 登记
-- [ ] ② `services/agent_run.py`：`record_agent_run` async 上下文管理器（仿 `core/observability.py:12 span`）
-- [ ] ③ `state_machine.py handle()` material/requirement 分支挂载记录；`_save_material`(:400)/`_save_requirement`(:532) 改为返回 art.id
-- [ ] ④ `messages.py` pi-WS `generate` 分支(:318-355) 补记（双路径）
-- [ ] ⑤ `agentrun.created/updated` 事件：`events.py` 白名单 + `publish`（pid 通道，仿 `tasks.py:112`）
-- [ ] ⑥ `api/v1/agent_runs.py`：GET 列表 + 详情（手写 `_dto` camelCase）+ `__init__.py` 挂载
-- [ ] ⑦ 前端：`lib/api.ts`(+只读方法) + `stores/agentRun.ts` + `app/p/[pid]/runs/page.tsx` + `components/run/RunDetailDrawer.tsx`+`RunTimeline.tsx` + `components/shell/L2Stages.tsx`(+入口)
-- [ ] ⑧ 测试 + 端到端冒烟
+- [x] ① 后端 `AgentRun` ORM 实体（`entities.py`）+ `models/__init__.py` 登记
+- [x] ② `services/agent_run.py`：`record_agent_run` async 上下文管理器（仿 `core/observability.py:12 span`）
+- [x] ③ `state_machine.py handle()` material/requirement 分支挂载记录；`_save_material`(:400)/`_save_requirement`(:532) 改为返回 art.id
+- [x] ④ `messages.py` pi-WS `generate` 分支(:318-355) 补记（双路径）
+- [x] ⑤ `agentrun.created/updated` 事件：`events.py` 白名单 + `publish`（pid 通道，仿 `tasks.py:112`）
+- [x] ⑥ `api/v1/agent_runs.py`：GET 列表 + 详情（手写 `_dto` camelCase）+ `__init__.py` 挂载
+- [x] ⑦ 前端：`lib/api.ts`(+只读方法) + `stores/agentRun.ts` + `app/p/[pid]/runs/page.tsx` + `components/run/RunDetailDrawer.tsx`+`RunTimeline.tsx` + `components/shell/L2Stages.tsx`(+入口)
+- [x] ⑧ 测试 + 端到端冒烟
 
 ## 3. 涉及代码模块 / 文件清单
 - **后端新增**：`models/entities.py`(AgentRun)、`services/agent_run.py`、`api/v1/agent_runs.py`
@@ -80,19 +81,19 @@
 - **output_artifact_id 用软引用非 FK**（先落库 running 时 output 为空，且失败不应被工件级联删）。**无 pydantic Read 类**（仓库惯例，输出靠路由 `_dto`）。
 
 ## 6. 验收标准 / DoD（可勾选）
-- [ ] material/requirement 两阶段（**含 pi-WS 路径**）每次执行生成可查 AgentRun（完整输入→输出数据流；toolCalls/prompt 允许降级空）
-- [ ] GET 列表/详情端点返回正确，信封 `{data,meta}` + 分页
-- [ ] `agentrun.created/updated` 发出 + 入白名单 + 文档更新
-- [ ] 前端 L2 出现 AgentRun 入口 → `/p/[pid]/runs` 列表 → 详情抽屉只读时间线（输入→prompt→工具→输出）
-- [ ] 前端轮询刷新运行态；**无任何写按钮**
-- [ ] core/coding/stub 端到端可复现；`npm run typecheck`+`lint` 绿；**五区 layout 零改动**；后端现有测试零回归
+- [x] material/requirement 两阶段（**含 pi-WS 路径**）每次执行生成可查 AgentRun（完整输入→输出数据流；toolCalls/prompt 允许降级空）
+- [x] GET 列表/详情端点返回正确，信封 `{data,meta}` + 分页
+- [x] `agentrun.created/updated` 发出 + 入白名单 + 文档更新
+- [x] 前端 L2 出现 AgentRun 入口 → `/p/[pid]/runs` 列表 → 详情抽屉只读时间线（输入→prompt→工具→输出）
+- [x] 前端轮询刷新运行态；**无任何写按钮**
+- [x] core/coding/stub 端到端可复现；`npm run typecheck`+`lint` 绿；**五区 layout 零改动**；后端现有测试零回归
 
 ## 7. 测试与验证方法（可勾选）
-- [ ] AgentRun 记录完整性测试（material/requirement 各一次执行落库字段正确）
-- [ ] 双路径覆盖（handle + pi-WS 都生成 AgentRun）
-- [ ] `agent_runs` 端点契约测试（列表分页 + 详情 404）
-- [ ] 前端观测台列表/详情交互冒烟 + typecheck/lint
-- [ ] 回归：`backend/tests/test_integration.py` 不退化
+- [x] AgentRun 记录完整性测试（material/requirement 各一次执行落库字段正确）
+- [x] 双路径覆盖（handle + pi-WS 都生成 AgentRun）
+- [x] `agent_runs` 端点契约测试（列表分页 + 详情 404）
+- [x] 前端观测台列表/详情交互冒烟 + typecheck/lint
+- [x] 回归：`backend/tests/test_integration.py` 不退化
 
 ## 8. 风险与回滚方案
 - **双路径漏记（最大坑）**：handle + pi-WS 都要挂；`handle()` 是 async generator，记录 end 须在 generator 耗尽后（上下文管理器包整个分支体含 yield）；cancelled（`messages.py:381` 提前 return）补记 status=cancelled。
