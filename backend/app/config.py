@@ -42,5 +42,10 @@ class Settings(BaseSettings):
     pi_base: str = "http://localhost:9100/v1"
     pi_ws_base: str = "ws://localhost:9100/v1"
 
+    # ---- Planner 路径总开关（P1b⑦）----
+    # 默认关：handle() 中 Planner+ResumableScheduler 旁路不进，现有顺序生成路径
+    # 一字不改（零回归）。显式置 True（PLANNER_ENABLED=1）才走规划生成整个三件套。
+    planner_enabled: bool = False
+
 
 settings = Settings()

@@ -31,6 +31,7 @@ class RunHandle:
 
     def __init__(self, run: AgentRun | None):
         self.run = run
+        self.run_id: str | None = None  # 创建后缓存（commit 前算出），供调用方安全读取
         self.output_artifact_id: str | None = None
 
 
@@ -78,6 +79,7 @@ async def record_agent_run(
         db.add(run)
         await db.flush()  # 生成 PK；flush 不 expire，可安全取 id
         run_id = str(run.id)
+        handle.run_id = run_id  # 缓存到句柄：commit 后 run 属性失效，调用方读 handle.run_id 而非 run.id
         await db.commit()
         with contextlib.suppress(Exception):
             await publish(

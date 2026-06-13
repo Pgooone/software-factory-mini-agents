@@ -109,10 +109,19 @@ class ResumableScheduler:
     async def _exec_node(self, node: TaskGraphNode) -> str:
         """执行单节点：running→commit（checkpoint）→runner→终态→commit（checkpoint）。
 
-        runner 抛异常视为 failed。commit 后不读 ORM 属性（expire 坑），返回 status 字符串。
+        runner 抛异常视为 failed。返回 status 字符串。
+
+        注意 expire_on_commit 坑：running checkpoint 的 commit 会 expire node 的已加载
+        属性；若 runner 随后读 node 属性（如 node_key），在生产默认 expire_on_commit=True
+        下会触发同步 lazy-load 报错（MissingGreenlet）。故 commit 后**按 PK 重取一份新鲜
+        节点**再交给 runner，使本机制对 expire_on_commit 设置免疫（PK 在 commit 前缓存，
+        不读 expired 属性）。
         """
+        nid = node.id  # 提交前缓存 PK（提交后属性失效）
         node.status = "running"
         await self.db.commit()  # checkpoint：running 落库
+        fresh = await self.db.get(TaskGraphNode, nid)  # 重取新鲜实例，兼容 expire_on_commit=True
+        node = fresh if fresh is not None else node
         try:
             status = await self.runner(node)
         except Exception:  # noqa: BLE001 - runner 失败即 failed 终态

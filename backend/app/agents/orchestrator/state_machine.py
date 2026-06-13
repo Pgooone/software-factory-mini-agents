@@ -25,6 +25,7 @@ from ...models.entities import (
     Task,
     SessionSettingOverride,
 )
+from ...config import settings
 from ...core.events import publish
 from ...core.prompt_ctx import set_active_prompts
 from ...core.model_ctx import set_active_model, get_active_model
@@ -39,6 +40,9 @@ from ...services.settings import resolve_llm_endpoint
 from ...services.agent_run import record_agent_run
 from ..material.pipeline import parse_material
 from ..requirement.generator import generate, extract_nodes, extract_edges
+# 注：Planner/ResumableScheduler/autonomy/AgentRun/TaskGraph* 仅在 planner_enabled
+# 路径用，故延迟到 run_planned_stage / runner 内 import（P1b⑦）——保证默认路径
+# （planner_enabled=False）的模块导入图与改动前完全一致，连导入时序都不引入扰动（零回归）。
 
 UPSTREAM = {"ord": None, "crd": "ord", "prd": "crd"}
 LAYER = {"ord": "ORD", "crd": "CRD", "prd": "PRD"}
@@ -222,6 +226,26 @@ class Orchestrator:
             return
 
         if intent in ("ord", "crd", "prd", "gen"):
+            # P1b⑦ F2 守卫（零回归核心）：仅当 planner_enabled 显式开启 + intent=="gen"
+            # （有生成动词但未点名具体类型）时，把它解释为「规划生成整个需求三件套」，
+            # 走 Planner+ResumableScheduler 旁路。planner_enabled=False（默认）时此分支
+            # 不进，后续现有 per-kind 顺序逻辑一字不改。
+            # 注：planner 模式产出按节点汇总（非流式 per-token），真流式留后续 WBS。
+            if settings.planner_enabled and intent == "gen" and pid:
+                yield "规划并生成需求三件套中…\n"
+                result = await self.run_planned_stage(
+                    pid, "requirement", user_text, session_id, hitl
+                )
+                statuses = result.get("statuses") or {}
+                if not statuses:
+                    yield "未生成任何任务（当前阶段无可规划任务图）。"
+                else:
+                    label = {"req-ord": "ORD", "req-crd": "CRD", "req-prd": "PRD"}
+                    parts = [
+                        f"{label.get(k, k)}：{st}" for k, st in sorted(statuses.items())
+                    ]
+                    yield "需求三件套生成完成 —— " + "；".join(parts) + "。"
+                return
             # "gen"=有生成动词但未点名类型：按当前主区工件类型生成（回落 crd）。
             kind = intent if intent in ("ord", "crd", "prd") else (target_type or "crd").lower()
             if kind not in ("ord", "crd", "prd"):
@@ -288,6 +312,115 @@ class Orchestrator:
                     yield d
         else:
             yield await chat_reply(user_text, ctx)
+
+    # ---- P1b⑦ Planner 路径：真 per-node runner + 阶段规划执行 ----
+    def _make_requirement_runner(self, pid, session_id, hitl, level):
+        """工厂方法：返回捕获 (pid, session_id, hitl, level) 的单节点 runner 闭包。
+
+        runner(node) 执行一个 requirement 节点（req-ord/req-crd/req-prd）：
+        - kind = node_key 去 "req-" 前缀；非法前缀回落 crd（注释记录：与现有 handle
+          的 "gen" 回落 crd 行为一致，保持鲁棒不抛断调度）。
+        - E1 输入回填：查 TaskGraphEdge(from_node_id==node.id) 得上游 to_node 们，
+          经其 ``agent_run_id`` 软引用的 AgentRun.output_artifact_id 取真 Artifact.id
+          （注：以 entities.py:251-264 为准——TaskGraphNode 无 output_artifact_id 列，
+          节点产出经 agent_run_id→AgentRun.output_artifact_id 持有；故 E1 上游真 id 从
+          AgentRun 取）。拓扑序保证上游已执行落库。组成的真 Artifact.id 列表既喂
+          record_agent_run 的 input_artifact_ids，也写回 node.input_artifact_ids。
+        - 上游 md 复用 _build_generation_upstream（拓扑序保证上游工件已落库，自然读到）。
+        - 用 record_agent_run 包裹单节点：generate 产 doc → _save_requirement 落库得
+          art_id → 回填 handle.output_artifact_id 与 node.agent_run_id（commit）。
+        - 成功 return "succeeded"；record_agent_run 记 failed 后重抛，本闭包捕获转
+          return "failed"（不阻断调度，由 ResumableScheduler 据此阻塞下游）。
+        """
+
+        # 延迟 import（仅 planner 路径用，零回归：默认路径不触发本导入）
+        from ...models.entities import AgentRun, TaskGraphNode, TaskGraphEdge
+
+        async def runner(node) -> str:
+            node_key = node.node_key
+            kind = node_key[4:] if node_key.startswith("req-") else node_key
+            if kind not in ("ord", "crd", "prd"):
+                kind = "crd"  # 回落 crd（对齐 handle "gen" 回落语义）
+
+            # E1：查上游边 → 上游节点的 AgentRun.output_artifact_id（真 Artifact.id）
+            up_edges = (
+                await self.db.execute(
+                    select(TaskGraphEdge).where(TaskGraphEdge.from_node_id == node.id)
+                )
+            ).scalars().all()
+            upstream_art_ids: list[str] = []
+            for e in up_edges:
+                up = await self.db.get(TaskGraphNode, e.to_node_id)
+                if up and up.agent_run_id:
+                    up_run = await self.db.get(AgentRun, up.agent_run_id)
+                    if up_run and up_run.output_artifact_id:
+                        upstream_art_ids.append(str(up_run.output_artifact_id))
+            # 写回 node.input_artifact_ids（落实 E1：持真 Artifact.id）
+            node.input_artifact_ids = list(upstream_art_ids)
+
+            try:
+                async with record_agent_run(
+                    self.db,
+                    pid,
+                    "requirement",
+                    "agent:requirement",
+                    input_artifact_ids=upstream_art_ids,
+                    autonomy_level=level,
+                ) as _run:
+                    # 取本次 AgentRun id：读句柄缓存的 run_id（record_agent_run 已在
+                    # __aenter__ 内 commit，此刻 _run.run.id 在 expire_on_commit=True 下已
+                    # 失效不可读；创建失败时 run_id 为 None → 节点不挂软引用）
+                    run_id = _run.run_id
+                    # 上游 md：拓扑序保证上游工件已落库，_build_generation_upstream 自然读到
+                    upstream_md = await self._build_generation_upstream(pid, kind, [])
+                    doc = await generate(kind, upstream_md, session_id=session_id)
+                    art_id = await self._save_requirement(pid, kind, doc, session_id, hitl)
+                    _run.output_artifact_id = art_id
+                    # 回填节点 → AgentRun 软引用（节点产出经 agent_run_id 持有）
+                    node.agent_run_id = run_id
+                    await self.db.commit()
+            except Exception:
+                # record_agent_run 已记 failed 并重抛；此处转终态，不阻断调度
+                return "failed"
+            return "succeeded"
+
+        return runner
+
+    async def run_planned_stage(self, pid, stage, goal, session_id, hitl) -> dict:
+        """F1：规划一个阶段的 TaskGraph 并用 ResumableScheduler 自治执行。
+
+        - level 解析：查该 pid 的 AutonomyPolicy 行 → resolve_level(agent_role,stage)；
+          **无策略行时回落 from_hitl_mode(hitl)**（注释记录：AutonomyPolicy 表常为空，
+          回落到现网 HITL 三档翻译的四档语义，保持与会话 hitl 一致）。
+        - PlannerService.plan 产图；空图（非 requirement 阶段占位）直接返回提示。
+        - ResumableScheduler(runner=本阶段真 runner, level).run(graph_id) → 状态快照。
+        返回 {"graph_id", "statuses"}。
+        """
+        # 延迟 import（仅 planner 路径用，零回归：默认路径不触发本导入）
+        from ...models.entities import AutonomyPolicy
+        from ...services.autonomy import resolve_level, from_hitl_mode
+        from .planner import PlannerService
+        from .scheduler import ResumableScheduler
+
+        policies = (
+            await self.db.execute(
+                select(AutonomyPolicy).where(AutonomyPolicy.project_id == pid)
+            )
+        ).scalars().all()
+        if policies:
+            level = resolve_level(policies, agent_role="agent:requirement", stage=stage)
+        else:
+            level = from_hitl_mode(hitl)  # 表为空：回落现网 HITL 三档翻译
+
+        graph = await PlannerService(self.db).plan(pid, stage, goal)
+        graph_id = graph.get("graph_id") or ""
+        if not graph_id:
+            # 空图（当前阶段无可规划任务图，如非 requirement）
+            return {"graph_id": "", "statuses": {}}
+
+        runner = self._make_requirement_runner(pid, session_id, hitl, level)
+        statuses = await ResumableScheduler(self.db, runner=runner, level=level).run(graph_id)
+        return {"graph_id": graph_id, "statuses": statuses}
 
     # ---- 会话级模型选择（问题2）----
     async def _inject_active_model(self, pid, session_id):
@@ -555,9 +688,10 @@ class Orchestrator:
         art = Artifact(project_id=pid, type=kind, title=kind.upper(), stage="requirement")
         self.db.add(art)
         await self.db.flush()
+        art_id = str(art.id)  # flush 后缓存 PK：后续 commit 会 expire art，不得再读 art.id（铁律）
         self.db.add(
             ArtifactVersion(
-                artifact_id=art.id, version=1, content=new_md, author="agent:requirement"
+                artifact_id=art_id, version=1, content=new_md, author="agent:requirement"
             )
         )
         await self.db.commit()
@@ -568,7 +702,7 @@ class Orchestrator:
         if doc["edges"]:
             await add_edges(self.db, pid, doc["edges"], commit=False)
         await self.db.commit()
-        await publish(session_id, "artifact.created", {"artifact_url": str(art.id), "kind": kind})
+        await publish(session_id, "artifact.created", {"artifact_url": art_id, "kind": kind})
         # 非 Auto：登记待定变更 + HITL 请求（审计与前端可视）
         if hitl in ("Semi", "Manual"):
             # 切块：有上一版走 update diff；
@@ -583,7 +717,7 @@ class Orchestrator:
             pc = PendingChange(
                 project_id=pid,
                 target_type="artifact",
-                target_id=art.id,
+                target_id=art_id,
                 op=op,
                 diff={"type": kind, "title": kind.upper(), "note": "agent 生成的需求工件，待确认"},
                 diff_blocks=blocks,
@@ -602,7 +736,7 @@ class Orchestrator:
                     "count": len(blocks) or 1,
                 },
             )
-        return str(art.id)
+        return art_id
 
     async def _save_edit_pending(self, pid, kind, target_id, old_md, new_md, session_id, hitl):
         """定向编辑（问题2）：对当前工件切 update diff 块，建 PendingChange(op=update)，
