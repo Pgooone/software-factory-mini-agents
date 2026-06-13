@@ -36,6 +36,7 @@ from ...core.llm import (
 )
 from ...services.prompt_resolve import load_active_prompts
 from ...services.settings import resolve_llm_endpoint
+from ...services.agent_run import record_agent_run
 from ..material.pipeline import parse_material
 from ..requirement.generator import generate, extract_nodes, extract_edges
 
@@ -182,9 +183,12 @@ class Orchestrator:
 
         if intent == "parse_material":
             yield "开始解析资料…\n"
-            result = await parse_material(user_text, session_id)
-            if pid:
-                await self._save_material(pid, user_text, result, session_id)
+            async with record_agent_run(self.db, pid, "material", "agent:material") as _run:
+                result = await parse_material(user_text, session_id)
+                if pid:
+                    _run.output_artifact_id = await self._save_material(
+                        pid, user_text, result, session_id
+                    )
             yield f"解析完成，就绪度 {result['readiness_score']:.2f}。"
             if result.get("missing_items"):
                 yield "\n缺口：" + "、".join(result["missing_items"])
@@ -225,34 +229,43 @@ class Orchestrator:
             yield f"生成 {kind.upper()} 中…\n"
             # 自动拆解子步骤任务（问题3），过程中推进，前端 Task 进度区可见
             steps = await self._auto_decompose_tasks(pid, kind, session_id) if pid else []
-            await self._advance_task(pid, session_id, steps, 0)  # 1 收集上游与参考资料
-            upstream_md = (
-                await self._build_generation_upstream(pid, kind, references)
-                if pid
-                else user_text
-            )
-            await self._advance_task(pid, session_id, steps, 1)  # 2 规划章节大纲
-            await self._advance_task(pid, session_id, steps, 2)  # 3 逐条产出需求项
-            if _openai_active():
-                # 本地/OpenAI 兼容端点：逐 token 真流式。推理模型(Qwen3/R1)的思考链单独走
-                # ("reasoning", text) 元组 → 前端收进折叠「🤔 思考」区；正文(content)进对话气泡+落库文档。
-                buf = ""
-                async for chn, d in generate_requirement_stream(kind, upstream_md or user_text):
-                    if chn == "reasoning":
-                        yield ("reasoning", d)
-                    else:
-                        buf += d
-                        yield d
-                doc = {"kind": kind, "markdown": buf, "edges": extract_edges(buf)}
-            else:
-                doc = await generate(kind, upstream_md or user_text, session_id=session_id)
-                # 大文档分块：用较大块（400）减少 SSE 事件数，避免前端被上千次增量压垮（卡死修复）。
-                for chunk in _chunks(doc["markdown"], 400):
-                    yield chunk
-            await self._advance_task(pid, session_id, steps, 3)  # 4 抽取追溯边(RTM)
-            if pid:
-                await self._save_requirement(pid, kind, doc, session_id, hitl)
-            await self._advance_task(pid, session_id, steps, 4)  # 5 自检覆盖率
+            async with record_agent_run(
+                self.db,
+                pid,
+                "requirement",
+                "agent:requirement",
+                input_artifact_ids=[str(r) for r in (references or [])],
+            ) as _run:
+                await self._advance_task(pid, session_id, steps, 0)  # 1 收集上游与参考资料
+                upstream_md = (
+                    await self._build_generation_upstream(pid, kind, references)
+                    if pid
+                    else user_text
+                )
+                await self._advance_task(pid, session_id, steps, 1)  # 2 规划章节大纲
+                await self._advance_task(pid, session_id, steps, 2)  # 3 逐条产出需求项
+                if _openai_active():
+                    # 本地/OpenAI 兼容端点：逐 token 真流式。推理模型(Qwen3/R1)的思考链单独走
+                    # ("reasoning", text) 元组 → 前端收进折叠「🤔 思考」区；正文(content)进对话气泡+落库文档。
+                    buf = ""
+                    async for chn, d in generate_requirement_stream(kind, upstream_md or user_text):
+                        if chn == "reasoning":
+                            yield ("reasoning", d)
+                        else:
+                            buf += d
+                            yield d
+                    doc = {"kind": kind, "markdown": buf, "edges": extract_edges(buf)}
+                else:
+                    doc = await generate(kind, upstream_md or user_text, session_id=session_id)
+                    # 大文档分块：用较大块（400）减少 SSE 事件数，避免前端被上千次增量压垮（卡死修复）。
+                    for chunk in _chunks(doc["markdown"], 400):
+                        yield chunk
+                await self._advance_task(pid, session_id, steps, 3)  # 4 抽取追溯边(RTM)
+                if pid:
+                    _run.output_artifact_id = await self._save_requirement(
+                        pid, kind, doc, session_id, hitl
+                    )
+                await self._advance_task(pid, session_id, steps, 4)  # 5 自检覆盖率
             # 生成完成即清除步骤任务（问题6：仅生成中显示，完成后清除）。
             await self._clear_step_tasks(pid, kind, steps)
             return
@@ -414,6 +427,7 @@ class Orchestrator:
         await publish(
             session_id, "artifact.created", {"artifact_url": str(art.id), "kind": "material_parsed"}
         )
+        return str(art.id)
 
     async def _upstream_md(self, pid, kind):
         up = UPSTREAM.get(kind)
@@ -588,6 +602,7 @@ class Orchestrator:
                     "count": len(blocks) or 1,
                 },
             )
+        return str(art.id)
 
     async def _save_edit_pending(self, pid, kind, target_id, old_md, new_md, session_id, hitl):
         """定向编辑（问题2）：对当前工件切 update diff 块，建 PendingChange(op=update)，

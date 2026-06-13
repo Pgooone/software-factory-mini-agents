@@ -14,6 +14,7 @@ from ...core.events import publish
 from ...agents.orchestrator.state_machine import Orchestrator
 from ...agents.requirement.generator import extract_edges
 from ...services.settings import resolve_llm_endpoint
+from ...services.agent_run import record_agent_run
 from ._common import ok, paged, idem_get, idem_put
 
 router = APIRouter(tags=["messages"])
@@ -336,17 +337,25 @@ async def _run_orchestrator(
                         prompt_override = prompts.get(f"requirement.{intent}")
                     except Exception:  # noqa: BLE001
                         pass
-                    buf = await _pi_ws_generate(
-                        sid, intent, upstream or user_text, prompt_override, aid
-                    )
-                    if pid:
-                        await orch._save_requirement(
-                            pid,
-                            intent,
-                            {"markdown": buf, "edges": extract_edges(buf)},
-                            sid,
-                            hitl,
+                    # AgentRun 观测（P1a 双路径之二：pi-WS generate 不经 handle()，单独埋点）
+                    async with record_agent_run(
+                        db,
+                        pid,
+                        "requirement",
+                        "agent:requirement",
+                        input_artifact_ids=[str(r) for r in (references or [])],
+                    ) as _run:
+                        buf = await _pi_ws_generate(
+                            sid, intent, upstream or user_text, prompt_override, aid
                         )
+                        if pid:
+                            _run.output_artifact_id = await orch._save_requirement(
+                                pid,
+                                intent,
+                                {"markdown": buf, "edges": extract_edges(buf)},
+                                sid,
+                                hitl,
+                            )
                     assistant.content, assistant.status = buf, "completed"
                     await db.commit()
                     await publish(sid, "message.end", {"msg_id": aid, "finish_reason": "stop"})
