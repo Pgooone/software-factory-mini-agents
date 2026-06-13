@@ -69,8 +69,8 @@
 - **🚧 P0 主体迁移进行中**（计划见 [doc/P0-主体迁移-实现计划.md](./../doc/P0-主体迁移-实现计划.md)，分 9 子步骤）：
   - [x] 子步骤① **IAgentSession 接缝**（解耦内核选择，build+24 测试绿）。
   - [x] **API 调研 + 决策**（ultracode 8-Agent 钉死 7 块 API）→ [doc/P0-内核API实现指南.md](./../doc/P0-内核API实现指南.md)，B1–B5 全部定案（noTools='builtin' / 边界 await prompt / systemPrompt 经 before_agent_start extension / 省 thinkingLevel / getModel 取内置）。**②–⑧ 编码依据已就绪。**
-  - [ ] 子步骤②–⑧ 写 CodingAgentSession（构造装配→事件映射→4 钩子+systemPrompt extension→run·post 方法→技能·中断）← **下一步：聚焦回合编码，tsc 逐步验证**
-  - [ ] 子步骤⑨ G1 结构化断言 + coding 内核冒烟（需真实 key 联调）
+  - [x] **子步骤②–⑧ CodingAgentSession 做实**（`codingSession.ts` 387 行，feat commit）：构造装配 + 事件映射 + 4 钩子 + before_agent_start 提示词覆写 + run·post 方法 + 技能·中断，全部实现。**离线构造冒烟 READY_OK**（createAgentSession 本机跑通、无需 key）、tsc + 全量 24 测试绿、core 零回归。
+  - [ ] 子步骤⑨ **真实「出字」冒烟 + G1 结构化断言**（需 DeepSeek key 联调：`AGENT_KERNEL=coding` 下 structure/requirement 实际产出、与 core 基线对比、HITL/8工具/4钩子行为对齐）← **下一步**
   - 关键节点会停下汇报；core 默认路径全程零回归。
 
 ---
