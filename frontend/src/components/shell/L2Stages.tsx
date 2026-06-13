@@ -6,6 +6,7 @@ import {
   Network,
   ListChecks,
   ScrollText,
+  Activity,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
@@ -172,6 +173,7 @@ export function L2Stages() {
     { href: `/p/${pid}/matrix`, label: "追溯矩阵", icon: Network },
     { href: `/p/${pid}/tasks`,  label: "Task 列表", icon: ListChecks },
     { href: `/p/${pid}/audit`,  label: "委派审计", icon: ScrollText },
+    { href: `/p/${pid}/runs`,   label: "AgentRun", icon: Activity },
   ];
 
   const isActive = (key: string) => pathname.startsWith(`/p/${pid}/${key}`);

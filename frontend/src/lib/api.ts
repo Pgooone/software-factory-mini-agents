@@ -622,6 +622,20 @@ export const api = {
       `/skills${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""}`
     ),
 
+  // --- AgentRun 观测台（P1a 只读） ---
+  /** AgentRun 列表（支持 status/stage 过滤）。后端返回分页信封，req 已取 data 数组。 */
+  agentRuns: (pid: string, opts?: { status?: string; stage?: string }) => {
+    const q = new URLSearchParams();
+    if (opts?.status) q.set("status", opts.status);
+    if (opts?.stage) q.set("stage", opts.stage);
+    const qs = q.toString();
+    return req<AgentRunDto[]>(
+      `/projects/${pid}/agent-runs${qs ? `?${qs}` : ""}`
+    );
+  },
+  /** 单条 AgentRun 详情（不存在 404）。 */
+  agentRun: (runId: string) => req<AgentRunDto>(`/agent-runs/${runId}`),
+
   // --- 能力库（Phase 3.5 能力进化双环） ---
   capabilities: () => req<CapabilityDto[]>(`/internal/capability/list`),
   capabilityVersions: (aid: string) =>
@@ -734,4 +748,24 @@ export interface SkillDto {
   disableModelInvocation: boolean;
   path: string;
   source: string;
+}
+
+/**
+ * AgentRun 观测台 DTO（P1a，只读）。
+ * camelCase 对齐后端契约；toolCalls/promptSnapshot/timing 可能为空（D3 降级）。
+ */
+export interface AgentRunDto {
+  id: string;
+  projectId: string;
+  stage: string; // material | requirement
+  agentRole: string;
+  inputArtifactIds: string[];
+  promptSnapshot: string | null;
+  toolCalls: any[];
+  outputArtifactId: string | null;
+  status: string; // pending | running | succeeded | failed | cancelled
+  autonomyLevel: string;
+  timing: { startedAt?: string; endedAt?: string; durationMs?: number } | null;
+  createdAt: string;
+  updatedAt: string;
 }
