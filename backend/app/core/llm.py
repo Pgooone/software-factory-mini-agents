@@ -206,6 +206,63 @@ def _stub_requirement(kind: str, upstream: str) -> str:
     return "\n".join(body)
 
 
+# requirement 阶段三件套上游链（与 state_machine.UPSTREAM/LAYER 同源：ord→crd→prd）。
+# 这里独立定义一份常量，避免 core 层反向 import agents 层（保持依赖单向）。
+_REQ_CHAIN: tuple[str, ...] = ("ord", "crd", "prd")
+
+
+def _stub_plan(stage: str, goal: str = "", context: dict | None = None) -> dict:
+    """离线兜底：产出确定性 TaskGraph（无随机 / 无时间 / 无外网，双跑结构完全一致）。
+
+    P1b 范围只对 ``requirement`` 阶段开图（material 单节点无图意义）。按三件套上游链
+    ord→crd→prd 产线性图：每个产物一个节点，下游节点依赖上游节点（边 from=下游、to=上游，
+    与契约「from=依赖者、to=被依赖」一致）。节点 ``stage`` 一律 13-stage ``"requirement"``，
+    ``agent_role`` 取真实角色名 ``agent:requirement``，``input_artifact_ids`` 串联上游
+    ``node_key``（首节点为空列表）。非 requirement 阶段返回空图（占位，待 P3-P5）。
+    """
+    if stage != "requirement":
+        return {"nodes": [], "edges": []}
+    nodes: list[dict] = []
+    edges: list[dict] = []
+    prev: str | None = None
+    for kind in _REQ_CHAIN:
+        node_key = f"req-{kind}"
+        nodes.append(
+            {
+                "node_key": node_key,
+                "stage": "requirement",
+                "agent_role": "agent:requirement",
+                "title": f"生成 {kind.upper()}",
+                # 上游产物的 node_key 即本节点输入（首节点 ord 无上游 → 空列表）
+                "input_artifact_ids": [prev] if prev else [],
+            }
+        )
+        if prev is not None:
+            # 下游依赖上游：from=下游（依赖者），to=上游（被依赖）
+            edges.append({"from": node_key, "to": prev, "relation": "depends_on"})
+        prev = node_key
+    return {"nodes": nodes, "edges": edges}
+
+
+def _parse_plan_json(raw: str) -> dict:
+    """从 LLM 文本输出中解析 TaskGraph JSON（容忍 ```json 围栏 / 前后说明文字）。
+
+    仅做最小提取：先剥除 think 标签与代码围栏，再截取首个 ``{`` 到末个 ``}``。
+    解析失败或结构不含 nodes 列表 → 抛异常，由 ``plan_taskgraph`` 回落 stub（铁律#3）。
+    """
+    text = _strip_think(raw or "")
+    text = re.sub(r"```(?:json)?", "", text).strip()
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end == -1 or end < start:
+        raise ValueError("no JSON object in plan output")
+    obj = json.loads(text[start : end + 1])
+    if not isinstance(obj, dict) or not isinstance(obj.get("nodes"), list):
+        raise ValueError("plan JSON missing nodes list")
+    obj.setdefault("edges", [])
+    return obj
+
+
 # ---------------------------------------------------------------------------
 # anthropic provider（真实）
 # ---------------------------------------------------------------------------
@@ -289,6 +346,20 @@ _REQ_PROMPT = {
     "crd": "基于 ORD 生成客户需求文档 CRD，每条带 CR-* 编号并以「上溯：R-*」标注来源。",
     "prd": "基于 CRD 生成 PRD，每条带 PRD-F-*/PRD-NFR-* 编号并以「上溯：CR-*」标注来源。",
 }
+
+# Planner 系统提示（orchestrator.planner 槽位默认值，WBS⑤）。
+# 仅约束 LLM 输出 TaskGraph JSON 契约——节点 stage 为 13-stage key，
+# 边 from=下游/依赖者、to=上游/被依赖（与 RtmEdge 约定一致）。槽位的 DB 种子化
+# 与前端编辑（WBS⑩）后续再补；此处沿用 _REQ_PROMPT 的「inline 默认 + get_active_prompt 覆盖」范式。
+_PLAN_PROMPT = (
+    "你是软件工厂的任务规划器（Planner）。给定阶段目标与上下文，"
+    "拆解为可执行的任务图（DAG），只允许线性或单层并行结构。"
+    "仅输出 JSON，不要任何多余文字，形如："
+    '{"nodes":[{"node_key":"图内唯一标识","stage":"13-stage 键","agent_role":"角色名",'
+    '"title":"节点标题","input_artifact_ids":["上游工件 id"]}],'
+    '"edges":[{"from":"下游 node_key","to":"上游 node_key","relation":"depends_on"}]}。'
+    "边方向：from=依赖者（下游），to=被依赖（上游）。"
+)
 
 
 async def _anthropic_requirement(kind: str, upstream: str, session_id: str | None = None) -> str:
@@ -640,6 +711,85 @@ async def generate_requirement(kind: str, upstream: str, session_id: str | None 
     if settings.llm_provider == "anthropic" and settings.llm_api_key:
         return await _anthropic_requirement(kind, upstream, session_id=session_id)
     return _stub_requirement(kind, upstream)
+
+
+async def plan_taskgraph(stage: str, goal: str, context: dict | None = None) -> dict:
+    """阶段目标 → TaskGraph JSON（Planner 的 LLM 入口，WBS⑤）。
+
+    返回契约（可 1:1 落 TaskGraphNode/Edge）::
+
+        {"nodes": [{"node_key","stage","agent_role","title","input_artifact_ids"}],
+         "edges": [{"from","to","relation":"depends_on"}]}
+
+    四级回落复刻 ``generate_requirement``（:612-642）：
+      1. 会话级 OpenAI 兼容端点 → ``_openai_chat`` 取文本 → ``_parse_plan_json``；
+      2. 会话级 anthropic 覆盖 → ``_anthropic_requirement_with`` 借道取文本 → 解析；
+      3. 全局 anthropic provider + key → ``_anthropic_requirement`` 借道取文本 → 解析；
+      4. 任一级失败 / 无 key / stub provider → ``_stub_plan``（确定性，最终兜底，铁律#3）。
+    用户消息把 stage/goal/context 拼成上游文本喂给上述 requirement 文本通道，复用既有
+    JSON-from-text 解析范式（避免新建一套 provider 调用代码）。
+    """
+    system = get_active_prompt("orchestrator.planner") or _PLAN_PROMPT
+    user = json.dumps(
+        {"stage": stage, "goal": goal, "context": context or {}},
+        ensure_ascii=False,
+    )
+
+    # ① 会话级 OpenAI 兼容端点（Ollama/DeepSeek/qwen/第三方代理）
+    m = get_active_model()
+    if m and m.get("base_url") and m.get("provider") not in (None, "stub", "anthropic"):
+        try:
+            out = await _openai_chat(
+                system, user, m.get("model") or settings.llm_model, m["base_url"], m.get("api_key")
+            )
+            if out and out.strip():
+                return _parse_plan_json(out)
+        except Exception:
+            pass  # 回落（铁律#3）
+    # ② 会话级 anthropic 覆盖
+    elif m and m.get("provider") == "anthropic" and m.get("api_key"):
+        try:
+            from anthropic import AsyncAnthropic
+
+            client = (
+                AsyncAnthropic(api_key=m["api_key"], base_url=m["base_url"])
+                if m.get("base_url")
+                else AsyncAnthropic(api_key=m["api_key"])
+            )
+            resp = await client.messages.create(
+                model=m.get("model") or settings.llm_model,
+                max_tokens=4096,
+                temperature=0,
+                system=system,
+                messages=[{"role": "user", "content": user}],
+            )
+            out = "".join(b.text for b in resp.content if b.type == "text")
+            if out and out.strip():
+                return _parse_plan_json(out)
+        except Exception:
+            pass
+
+    # ③ 全局 anthropic provider
+    if settings.llm_provider == "anthropic" and settings.llm_api_key:
+        try:
+            from anthropic import AsyncAnthropic
+
+            client = AsyncAnthropic(api_key=settings.llm_api_key)
+            resp = await client.messages.create(
+                model=settings.llm_model,
+                max_tokens=4096,
+                temperature=0,
+                system=system,
+                messages=[{"role": "user", "content": user}],
+            )
+            out = "".join(b.text for b in resp.content if b.type == "text")
+            if out and out.strip():
+                return _parse_plan_json(out)
+        except Exception:
+            pass
+
+    # ④ 最终兜底：确定性 stub（离线零依赖，铁律#3）
+    return _stub_plan(stage, goal, context)
 
 
 async def generate_requirement_stream(kind: str, upstream: str):
