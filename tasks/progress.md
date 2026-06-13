@@ -44,7 +44,7 @@
 ## 一、模块完成清单（Phase 级 · 顺序推进）
 
 - [~] **P0 内核迁移** — agent-service `pi-agent-core → pi-coding-agent`：**核心完整完成 + 真实出字验证（26/26 带 key 全绿）**（剩工具/钩子/HITL 真触发冒烟，已记录为可选深化见 [doc/P0-可选深化-待验证项.md](../doc/P0-可选深化-待验证项.md)；B→A 删 core 挂 P2 后）→ [P0-内核迁移.md](./P0-内核迁移.md)
-- [ ] **P1a AgentRun 观测**（记录 + 最小时间线，无 Planner）— **细化 v1 已产出，待评审** → [P1a-AgentRun观测.md](./P1a-AgentRun观测.md)
+- [ ] **P1a AgentRun 观测**（记录 + 最小时间线，无 Planner）— **细化已评审通过，🔨 开工中** → [P1a-AgentRun观测.md](./P1a-AgentRun观测.md)
 - [ ] **P1b Planner + 任务图 + 4 档自治度**（依赖 P1a）→ [P1-Planner与观测台.md](./P1-Planner与观测台.md)
 - [ ] **P2 Critic 评审 + 返工环 + 黑板 A2A** → [P2-Critic与黑板.md](./P2-Critic与黑板.md)
 - [ ] **P3 真 Agent 化阶段 3「设计」** → [P3-设计阶段.md](./P3-设计阶段.md)
@@ -64,7 +64,7 @@
 | Phase | 标题 | 状态 | 工作量 | 前置依赖 | 文件 |
 |---|---|---|---|---|---|
 | P0 | 内核迁移与真 Agent 化 | ✅ 核心完成（剩可选深化） | 中 | 无（起点） | P0-内核迁移.md |
-| P1a | AgentRun 观测（记录 + 最小时间线，无 Planner） | 细化 v1·待评审 | 中 | P0 | P1a-AgentRun观测.md |
+| P1a | AgentRun 观测（记录 + 最小时间线，无 Planner） | 🔨 开工中 | 中 | P0 | P1a-AgentRun观测.md |
 | P1b | Planner + 任务图 + 4 档自治度 | 未开始 | 大 | P1a | P1-Planner与观测台.md |
 | P2 | Critic 评审 + 返工环 + 黑板 A2A | 未开始 | 大 | P1 | P2-Critic与黑板.md |
 | P3 | 设计阶段（STAGE 3） | 未开始 | 中-大 | P1+P2 | P3-设计阶段.md |
@@ -89,9 +89,9 @@
 - **✅ P0 已收尾（2026-06-13 拍板转 P1）**：
   - [x] runStructure（material）真出字冒烟 — 已完成（schema 格式断言，落 `{_raw}`）。
   - [~] 工具/钩子/HITL 真触发冒烟 — **保留为可选深化**，待验证项与实施方案见 [doc/P0-可选深化-待验证项.md](../doc/P0-可选深化-待验证项.md)；删 core（G6）前一并补。
-- **▶ 当前：P1a 细化 v1 已产出，待评审**：
-  - **P1a**（AgentRun 观测，无 Planner）细化见 [P1a-AgentRun观测.md](./P1a-AgentRun观测.md)（agent team 源码调研产出，含 file:行 依据）。**评审通过后开工编码**（铁律）。
-  - 评审待确认 3 项：D1 SSE vs REST 轮询、D3 字段降级、WBS⑦ 前端是否纳入 P1a。
+- **▶ 当前：P1a 开工中（细化已评审通过 2026-06-13）**：
+  - 评审定案：D1 后端发事件+前端 REST 轮询、D3 字段降级、WBS⑦ 含前端，全采纳推荐。细化见 [P1a-AgentRun观测.md](./P1a-AgentRun观测.md)。
+  - 实现顺序：后端（AgentRun 实体→记录链路→事件→只读端点）→ 前端观测台（列表/详情/时间线，REST 轮询）→ 测试。每步一 commit。
   - **P1b**（Planner + 任务图 + 4 档自治度）依赖 P1a。core 默认路径全程零回归。
 
 ---
