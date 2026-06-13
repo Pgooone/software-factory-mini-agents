@@ -1,0 +1,327 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Design tokens — sourced from the .pen file variables.
+ * Raw hex kept as reference in comments; CSS uses the same hex so Tailwind
+ * `theme.colors` can reference them via var(--token).
+ */
+@layer base {
+  :root {
+    /* brand */
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+    --primary-subtle: #eff6ff;
+
+    /* neutral · text */
+    --text: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #94a3b8;
+
+    /* neutral · surfaces */
+    --bg: #ffffff;
+    --bg-subtle: #f8fafc;
+    --bg-elevated: #ffffff;
+    --border: #e2e8f0;
+
+    /* semantic */
+    --success: #16a34a;
+    --success-subtle: #f0fdf4;
+    --warning: #d97706;
+    --warning-subtle: #fffbeb;
+    --error: #dc2626;
+    --error-subtle: #fef2f2;
+    --info: #0ea5e9;
+
+    /* diff / pending */
+    --diff-add: #16a34a;
+    --diff-del: #dc2626;
+    --diff-mod: #d97706;
+    --pending: #eab308;
+
+    /* radii */
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius: 8px;
+
+    /* shadcn semantic aliases (mapped onto our tokens) */
+    --background: var(--bg);
+    --foreground: var(--text);
+    --card: var(--bg-elevated);
+    --card-foreground: var(--text);
+    --popover: var(--bg-elevated);
+    --popover-foreground: var(--text);
+    --muted: var(--bg-subtle);
+    --muted-foreground: var(--text-secondary);
+    --accent: var(--primary-subtle);
+    --accent-foreground: var(--primary);
+    --input: var(--border);
+    --ring: var(--primary);
+  }
+
+  .dark {
+    --primary: #2563eb;
+    --primary-hover: #1d4ed8;
+    --primary-subtle: #1e293b;
+
+    --text: #f1f5f9;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
+
+    --bg: #0f172a;
+    --bg-subtle: #1e293b;
+    --bg-elevated: #1e293b;
+    --border: #334155;
+
+    --success: #16a34a;
+    --success-subtle: #14271b;
+    --warning: #d97706;
+    --warning-subtle: #2a2010;
+    --error: #dc2626;
+    --error-subtle: #2a1414;
+    --info: #0ea5e9;
+
+    --diff-add: #16a34a;
+    --diff-del: #dc2626;
+    --diff-mod: #d97706;
+    --pending: #eab308;
+  }
+
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+
+  /* slim scrollbars matching the prototype */
+  .sf-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--text-muted) transparent;
+  }
+  .sf-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .sf-scroll::-webkit-scrollbar-thumb {
+    background: var(--text-muted);
+    border-radius: 999px;
+  }
+  .sf-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  /*
+   * 手写 .prose 排版规则（本项目未安装 @tailwindcss/typography 插件）。
+   * Tailwind 的 preflight 把 h1-h6/p 的字号·字重·外边距全部清零，导致 Markdown
+   * 渲染后标题与正文挤成一团、互相重叠。这里离线、确定性地补齐排版，颜色均用
+   * var(--token)，暗色模式下随 token 自动切换，无需额外写 dark 规则。
+   */
+  .prose {
+    color: var(--text);
+    line-height: 1.7;
+    font-size: 14px;
+    word-break: break-word;
+  }
+  .prose > :first-child {
+    margin-top: 0;
+  }
+  .prose > :last-child {
+    margin-bottom: 0;
+  }
+
+  /* 标题：递减字号 + 上间距大于下间距 + scroll-margin 配合 TOC 锚点滚动 */
+  .prose h1,
+  .prose h2,
+  .prose h3,
+  .prose h4,
+  .prose h5,
+  .prose h6 {
+    color: var(--text);
+    font-weight: 700;
+    line-height: 1.3;
+    scroll-margin-top: 8px;
+  }
+  .prose h1 {
+    font-size: 1.6em;
+    margin: 1.4em 0 0.6em;
+  }
+  .prose h2 {
+    font-size: 1.35em;
+    margin: 1.3em 0 0.55em;
+    padding-bottom: 0.3em;
+    border-bottom: 1px solid var(--border);
+  }
+  .prose h3 {
+    font-size: 1.18em;
+    margin: 1.2em 0 0.5em;
+  }
+  .prose h4 {
+    font-size: 1.05em;
+    font-weight: 600;
+    margin: 1.1em 0 0.45em;
+  }
+  .prose h5 {
+    font-size: 1em;
+    font-weight: 600;
+    margin: 1em 0 0.4em;
+  }
+  .prose h6 {
+    font-size: 0.9em;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin: 1em 0 0.4em;
+  }
+
+  /* 正文段落与列表 */
+  .prose p {
+    margin: 0.75em 0;
+  }
+  .prose ul,
+  .prose ol {
+    margin: 0.75em 0;
+    padding-left: 1.5em;
+  }
+  .prose ul {
+    list-style: disc;
+  }
+  .prose ol {
+    list-style: decimal;
+  }
+  .prose li {
+    margin: 0.3em 0;
+  }
+  /* 嵌套列表收紧 */
+  .prose li > ul,
+  .prose li > ol {
+    margin: 0.3em 0;
+  }
+
+  /* 引用块：左边框 + 次要色 + 斜体缩进 */
+  .prose blockquote {
+    margin: 0.9em 0;
+    padding: 0.2em 0 0.2em 1em;
+    border-left: 3px solid var(--border);
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+  .prose blockquote > :first-child {
+    margin-top: 0;
+  }
+  .prose blockquote > :last-child {
+    margin-bottom: 0;
+  }
+
+  /* 行内 code：浅底 + 圆角 + 等宽 */
+  .prose code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.875em;
+    background: var(--bg-subtle);
+    padding: 0.15em 0.4em;
+    border-radius: var(--radius-sm);
+  }
+  /* 代码块：bg-subtle + 内边距 + 圆角 + 横向滚动不换行 */
+  .prose pre {
+    margin: 0.9em 0;
+    padding: 0.85em 1em;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow-x: auto;
+    line-height: 1.5;
+  }
+  .prose pre code {
+    background: transparent;
+    padding: 0;
+    border-radius: 0;
+    font-size: 0.85em;
+    white-space: pre;
+  }
+
+  /* 链接 / 强调 / 分隔线 / 图片 */
+  .prose a {
+    color: var(--primary);
+    text-decoration: none;
+  }
+  .prose a:hover {
+    text-decoration: underline;
+  }
+  .prose strong {
+    font-weight: 700;
+    color: var(--text);
+  }
+  .prose em {
+    font-style: italic;
+  }
+  .prose hr {
+    margin: 1.4em 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+  .prose img {
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--radius-sm);
+  }
+
+  /* .prose-sm：整体字号略小、间距相应收紧（很多地方用 prose prose-sm） */
+  .prose-sm {
+    font-size: 13px;
+    line-height: 1.65;
+  }
+  .prose-sm h1 {
+    margin: 1.2em 0 0.5em;
+  }
+  .prose-sm h2 {
+    margin: 1.1em 0 0.45em;
+  }
+  .prose-sm h3,
+  .prose-sm h4,
+  .prose-sm h5,
+  .prose-sm h6 {
+    margin: 1em 0 0.4em;
+  }
+  .prose-sm p,
+  .prose-sm ul,
+  .prose-sm ol {
+    margin: 0.6em 0;
+  }
+  .prose-sm li {
+    margin: 0.25em 0;
+  }
+  .prose-sm pre,
+  .prose-sm blockquote {
+    margin: 0.7em 0;
+  }
+
+  /* GFM 表格边框（remark-gfm 渲染的 md 表格；Tailwind prose 默认无边框，复杂表格观感错位） */
+  .prose table {
+    width: 100%;
+    margin: 0.9em 0;
+    border-collapse: collapse;
+    display: table;
+    overflow-x: auto;
+  }
+  .prose th,
+  .prose td {
+    border: 1px solid var(--border);
+    padding: 6px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  .prose thead th {
+    background: var(--bg-subtle);
+    font-weight: 600;
+  }
+  /* 表格横向滚动容器：宽表不撑破主区 */
+  .prose > table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
