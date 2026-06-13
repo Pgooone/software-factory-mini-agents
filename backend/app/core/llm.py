@@ -217,8 +217,9 @@ def _stub_plan(stage: str, goal: str = "", context: dict | None = None) -> dict:
     P1b 范围只对 ``requirement`` 阶段开图（material 单节点无图意义）。按三件套上游链
     ord→crd→prd 产线性图：每个产物一个节点，下游节点依赖上游节点（边 from=下游、to=上游，
     与契约「from=依赖者、to=被依赖」一致）。节点 ``stage`` 一律 13-stage ``"requirement"``，
-    ``agent_role`` 取真实角色名 ``agent:requirement``，``input_artifact_ids`` 串联上游
-    ``node_key``（首节点为空列表）。非 requirement 阶段返回空图（占位，待 P3-P5）。
+    ``agent_role`` 取真实角色名 ``agent:requirement``。``input_artifact_ids`` 依 E1 决策
+    **留空**——依赖唯一真相是 edges，input_artifact_ids 持真 Artifact.id，由执行器(⑦)在
+    执行期从上游节点 ``output_artifact_id`` 回填。非 requirement 阶段返回空图（占位，待 P3-P5）。
     """
     if stage != "requirement":
         return {"nodes": [], "edges": []}
@@ -233,8 +234,9 @@ def _stub_plan(stage: str, goal: str = "", context: dict | None = None) -> dict:
                 "stage": "requirement",
                 "agent_role": "agent:requirement",
                 "title": f"生成 {kind.upper()}",
-                # 上游产物的 node_key 即本节点输入（首节点 ord 无上游 → 空列表）
-                "input_artifact_ids": [prev] if prev else [],
+                # E1：依赖只由 edges 表达；input_artifact_ids 持真 Artifact.id，
+                # plan 时留空，执行器(⑦)从上游节点 output_artifact_id 回填。
+                "input_artifact_ids": [],
             }
         )
         if prev is not None:

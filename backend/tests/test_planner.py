@@ -1,7 +1,7 @@
 """WBS④ 单测：orchestrator.planner（PlannerService + PlanValidator）。
 
 分两块：
-- PlanValidator 纯函数：5 项校验各一个非法用例 + 一个合法用例（不需 DB）。
+- PlanValidator 纯函数：4 项校验各一个非法用例 + 合法用例（不需 DB；E1 后无校验⑤）。
 - PlannerService 落库：用**内存 DB 引擎自建**（不污染 _pytest.db），覆盖
   ①requirement 用 stub 产合法图并落库（查行数 + 字段）；
   ②graph_id 归组、edge 的 from/to_node_id 正确解析自 node_key；
@@ -30,9 +30,9 @@ def _valid_graph() -> dict:
             {"node_key": "req-ord", "stage": "requirement", "agent_role": "agent:requirement",
              "title": "生成 ORD", "input_artifact_ids": []},
             {"node_key": "req-crd", "stage": "requirement", "agent_role": "agent:requirement",
-             "title": "生成 CRD", "input_artifact_ids": ["req-ord"]},
+             "title": "生成 CRD", "input_artifact_ids": []},
             {"node_key": "req-prd", "stage": "requirement", "agent_role": "agent:requirement",
-             "title": "生成 PRD", "input_artifact_ids": ["req-crd"]},
+             "title": "生成 PRD", "input_artifact_ids": []},
         ],
         "edges": [
             {"from": "req-crd", "to": "req-ord", "relation": "depends_on"},
@@ -111,15 +111,6 @@ def test_validator_rejects_over_constraint():
             {"from": "d", "to": "c", "relation": "depends_on"},
         ],
     }
-    with pytest.raises(AppError) as ei:
-        PlanValidator.validate(g)
-    assert ei.value.status == 422
-
-
-def test_validator_rejects_missing_input_artifact():
-    """校验⑤：input_artifact_ids 引用图内不存在的 node_key 被拒。"""
-    g = _valid_graph()
-    g["nodes"][1]["input_artifact_ids"] = ["ghost-node"]
     with pytest.raises(AppError) as ei:
         PlanValidator.validate(g)
     assert ei.value.status == 422

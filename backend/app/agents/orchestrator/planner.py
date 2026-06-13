@@ -4,11 +4,11 @@
 不合法即拒绝落库（不污染下游执行）。
 
 两部分：
-- ``PlanValidator``：纯函数结构校验器（**非 LLM Critic**，D6 定案）。校验 5 项：
+- ``PlanValidator``：纯函数结构校验器（**非 LLM Critic**，D6 定案）。校验 4 项：
   ①每节点 stage ∈ 13-stage 合法键；②每条边 from/to 引用的 node_key 都存在（不孤儿）；
-  ③无环（复用 ``dag._toposort`` 环检测）；④线性或单层并行约束；⑤input_artifact_ids
-  引用的均为图内已有 node_key（图内自洽——stub 填的是上游 node_key 而非真 Artifact id，
-  见模块尾「关于校验⑤」说明）。任一项失败抛 ``AppError(422, ...)``。
+  ③无环（复用 ``dag._toposort`` 环检测）；④线性或单层并行约束。任一项失败抛
+  ``AppError(422, ...)``。（E1 决策：依赖唯一真相是 edges；input_artifact_ids 持真
+  Artifact.id、plan 时留空、执行器回填，其存在性校验属执行期 ⑦，不在本纯结构校验器内。）
 - ``PlannerService``：调 ``llm.plan_taskgraph`` 取图 → ``PlanValidator`` 校验 →
   生成 graph_id → 落 TaskGraphNode/Edge（node_key→id 解析填边的 from/to_node_id）→
   返回落库结果。本批只「生成 + 校验 + 落库」，不执行（执行是后续 ⑥⑦）。
@@ -70,16 +70,6 @@ class PlanValidator:
                 raise AppError(422, f"边 from={frm!r} 引用了不存在的节点", "VALIDATION_ERROR")
             if to not in keys:
                 raise AppError(422, f"边 to={to!r} 引用了不存在的节点", "VALIDATION_ERROR")
-
-        # 校验⑤：input_artifact_ids 均为图内已有 node_key（图内自洽，见模块尾说明）
-        for n in nodes:
-            for aid in n.get("input_artifact_ids") or []:
-                if aid not in keys:
-                    raise AppError(
-                        422,
-                        f"节点 {n['node_key']!r} 的 input_artifact_ids 引用了不存在的节点 {aid!r}",
-                        "VALIDATION_ERROR",
-                    )
 
         # 校验③：无环（复用 dag._toposort 环检测，捕获其 ValueError）
         layers = PlanValidator._toposort_layers(nodes, edges)
@@ -198,10 +188,9 @@ class PlannerService:
 
 
 # ---------------------------------------------------------------------------
-# 关于校验⑤（input_artifact_ids 引用存在性）的范围说明
+# 关于 input_artifact_ids（E1 决策：edges 为依赖唯一真相）
 # ---------------------------------------------------------------------------
-# ⑤ Agent 报告明确：_stub_plan 在 input_artifact_ids 里填的是**上游 node_key**
-# （如 "req-ord"），而非真实 Artifact.id。故 PlanValidator 作为纯函数（D6：不碰 DB），
-# 校验⑤的语义定为「图内自洽」——每个 input_artifact_id 必须是图内已有的某个 node_key。
-# 这恰好匹配 stub 产出的数据形状，且能拦住真 LLM 路径吐出图内悬空引用。
-# 「引用真实 Artifact 行存在」属执行期（runner ⑥/⑦）落实的校验，不在本纯结构校验器范围。
+# E1 拍板：节点间依赖唯一真相是 edges（from→to 喂 _toposort）。input_artifact_ids
+# 持真 Artifact.id，plan 时留空（_stub_plan 产 [] ），由执行器(⑦)在执行期从上游节点
+# output_artifact_id 回填。故 PlanValidator（纯函数、不碰 DB）不再校验 input_artifact_ids
+# 「图内自洽」；真 Artifact 行存在性校验属执行期 ⑦，不在本纯结构校验器范围。

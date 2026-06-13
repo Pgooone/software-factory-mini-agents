@@ -77,10 +77,8 @@ def test_stub_plan_contract_shape():
     assert [n["node_key"] for n in g["nodes"]] == ["req-ord", "req-crd", "req-prd"]
     assert all(n["stage"] == "requirement" for n in g["nodes"])
     assert all(n["agent_role"] == "agent:requirement" for n in g["nodes"])
-    # 首节点无上游输入，下游节点输入串联上游 node_key
-    assert g["nodes"][0]["input_artifact_ids"] == []
-    assert g["nodes"][1]["input_artifact_ids"] == ["req-ord"]
-    assert g["nodes"][2]["input_artifact_ids"] == ["req-crd"]
+    # E1：input_artifact_ids 全留空（依赖只由 edges 表达，执行器回填真 Artifact.id）
+    assert all(n["input_artifact_ids"] == [] for n in g["nodes"])
     # 边方向：from=下游依赖者、to=上游被依赖
     assert {"from": "req-crd", "to": "req-ord", "relation": "depends_on"} in g["edges"]
     assert {"from": "req-prd", "to": "req-crd", "relation": "depends_on"} in g["edges"]
