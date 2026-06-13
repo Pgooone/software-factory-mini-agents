@@ -636,6 +636,45 @@ export const api = {
   /** 单条 AgentRun 详情（不存在 404）。 */
   agentRun: (runId: string) => req<AgentRunDto>(`/agent-runs/${runId}`),
 
+  // --- TaskGraph 任务图（P1b⑬ · 节点级 pause/resume/rerun） ---
+  /** 取一张任务图（不传 graphId 取该 pid 最新一张；无图返回空 nodes/edges）。 */
+  taskGraph: (pid: string, graphId?: string) =>
+    req<TaskGraphDto>(
+      `/projects/${pid}/taskgraph${graphId ? `?graph_id=${encodeURIComponent(graphId)}` : ""}`
+    ),
+  /** 暂停一个 pending/running 节点；返回该节点所在图的最新快照。 */
+  pauseNode: (pid: string, nodeId: string) =>
+    req<TaskGraphDto>(`/projects/${pid}/taskgraph/nodes/${nodeId}/pause`, {
+      method: "POST",
+    }),
+  /** 续跑一个 paused 节点并驱动下游；返回图快照。 */
+  resumeNode: (pid: string, nodeId: string) =>
+    req<TaskGraphDto>(`/projects/${pid}/taskgraph/nodes/${nodeId}/resume`, {
+      method: "POST",
+    }),
+  /** 改输入重跑一个节点（inputSnapshot 可选，原样写入 node.input_snapshot）；返回图快照。 */
+  rerunNode: (pid: string, nodeId: string, inputSnapshot?: any) =>
+    req<TaskGraphDto>(`/projects/${pid}/taskgraph/nodes/${nodeId}/rerun`, {
+      method: "POST",
+      body: JSON.stringify(
+        inputSnapshot !== undefined ? { inputSnapshot } : {}
+      ),
+    }),
+
+  // --- AutonomyPolicy 四档自治度（P1b⑬） ---
+  /** 列出该 pid 全部自治度策略行。 */
+  autonomyPolicy: (pid: string) =>
+    req<AutonomyPolicyDto[]>(`/projects/${pid}/autonomy-policy`),
+  /** upsert 一条策略（PUT body {scope, stage?, agentRole?, level}）。 */
+  setAutonomyPolicy: (
+    pid: string,
+    b: { scope: string; stage?: string; agentRole?: string; level: string }
+  ) =>
+    req<AutonomyPolicyDto>(`/projects/${pid}/autonomy-policy`, {
+      method: "PUT",
+      body: JSON.stringify(b),
+    }),
+
   // --- 能力库（Phase 3.5 能力进化双环） ---
   capabilities: () => req<CapabilityDto[]>(`/internal/capability/list`),
   capabilityVersions: (aid: string) =>
@@ -768,4 +807,46 @@ export interface AgentRunDto {
   timing: { startedAt?: string; endedAt?: string; durationMs?: number } | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * TaskGraph 节点 DTO（P1b⑬）。camelCase 对齐后端 taskgraph.py:_node_dto。
+ * status：pending | running | paused | succeeded | failed | cancelled。
+ */
+export interface TaskGraphNodeDto {
+  id: string;
+  graphId: string;
+  nodeKey: string;
+  stage: string;
+  agentRole: string;
+  title: string;
+  status: string;
+  attempt: number;
+  inputArtifactIds: string[];
+  inputSnapshot: any;
+  agentRunId: string | null;
+}
+
+/** TaskGraph 边 DTO（对齐后端 taskgraph.py:_edge_dto；from/to 为节点 id）。 */
+export interface TaskGraphEdgeDto {
+  id: string;
+  from: string;
+  to: string;
+  relation: string;
+}
+
+/** 一张任务图快照（无图时 graphId 为空串、nodes/edges 为空数组）。 */
+export interface TaskGraphDto {
+  graphId: string;
+  nodes: TaskGraphNodeDto[];
+  edges: TaskGraphEdgeDto[];
+}
+
+/** 自治度策略行 DTO（对齐后端 autonomy.py:_dto）。 */
+export interface AutonomyPolicyDto {
+  id: string;
+  scope: string;
+  stage: string;
+  agentRole: string;
+  level: string;
 }

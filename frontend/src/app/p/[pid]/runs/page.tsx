@@ -6,6 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { RunDetailDrawer } from "@/components/run/RunDetailDrawer";
+import { TaskGraphView } from "@/components/run/TaskGraphView";
+import { AutonomyPolicyPanel } from "@/components/run/AutonomyPolicyPanel";
 
 // AgentRun 观测台列表页（P1a 只读）
 // REST + TanStack Query 轮询（不订阅 SSE，实时消费推 P6）。
@@ -41,7 +43,19 @@ export default function RunsPage() {
   });
 
   return (
-    <div className="p-4">
+    <div className="space-y-6 p-4">
+      {/* P1b⑬：自治度配置 + 任务图执行控制（分区罗列，不动五区栅格 layout）。 */}
+      <section>
+        <h2 className="mb-3 text-lg font-semibold text-text">自治度配置</h2>
+        <AutonomyPolicyPanel pid={pid} />
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-lg font-semibold text-text">任务图</h2>
+        <TaskGraphView pid={pid} />
+      </section>
+
+      <section>
       <h2 className="mb-3 text-lg font-semibold text-text">AgentRun 观测台</h2>
       {isLoading ? (
         <p className="text-sm text-text-muted">加载 AgentRun…</p>
@@ -87,6 +101,7 @@ export default function RunsPage() {
           </tbody>
         </table>
       )}
+      </section>
 
       <RunDetailDrawer runId={activeRunId} onClose={() => setActiveRunId(null)} />
     </div>
