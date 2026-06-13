@@ -3,18 +3,18 @@
 > 本文件是 sf-mini「确定性流水线引擎 → 多 Agent 协作软件工厂」重构的总进度看板。
 > 每个 Phase 的细化内容见同目录 `P0`–`P6` 文件（忠实复刻《Phase 细化工作簿》定稿 + 进度字段 + 评审追加）。
 > **维度区分**：Phase（P0–P6）= 重构本系统的**建设阶段**；STAGE（13 阶段）= 系统对外产出的**产品阶段**。两者不同维度。
-> 最近更新：2026-06-13（P0 核心完整收尾：真实 DeepSeek 出字 + G1 结构化断言补强，全量 25/25 带 key 全绿）。
+> 最近更新：2026-06-13（P0 核心完整收尾：真实 DeepSeek 出字（requirement+material）+ G1 结构化断言补强，全量 26/26 带 key 全绿）。
 
 ---
 
 ## 快速恢复（新对话 / 接手必读）
 
 - **活动仓库**：`重构后/`（git 仓库；工作空间根 `sf-mini/` 不是 git）。母体只读第一权威：`重构前源代码/software-factory-mini-master/`。
-- **当前状态**：**P0 核心完整收尾、真实验证**。`agent-service` 内核 `pi-agent-core → pi-coding-agent` 已做实（`src/kernel/codingSession.ts` 的 `CodingAgentSession`，387 行，实现 `IAgentSession` 全部方法）；coding 内核经**真 DeepSeek 端到端产出规范 CRD**（`CR-` 编号 + 上溯到真实上游 `R-`，G1 结构化断言已补强为 schema+上溯链、连跑稳健通过）；**全量 25 测试带 key 全绿（0 skip）、tsc 绿、core 默认路径零回归**（`AGENT_KERNEL` 默认 core，coding 可选回落）。
+- **当前状态**：**P0 核心完整收尾、真实验证**。`agent-service` 内核 `pi-agent-core → pi-coding-agent` 已做实（`src/kernel/codingSession.ts` 的 `CodingAgentSession`，387 行，实现 `IAgentSession` 全部方法）；coding 内核经**真 DeepSeek 端到端产出规范 CRD**（`CR-` 编号 + 上溯到真实上游 `R-`，G1 结构化断言已补强为 schema+上溯链、连跑稳健通过）；material 阶段（`runStructure`）亦真出字冒烟通过；**全量 26 测试带 key 全绿（0 skip）、tsc 绿、core 默认路径零回归**（`AGENT_KERNEL` 默认 core，coding 可选回落）。
 - **下一步**（详见「三、当前焦点」）：P0 收尾（工具/钩子/HITL 行为对齐冒烟，需后端起服务，可选深化）→ 转 **P1**（建议先按 G4 拆 P1a 观测 / P1b Planner）。B→A 删 core 阶段挂 P2 后（G6）。
 - **关键文档**：决策 `doc/决策记录.md`；P0 依据 `doc/P0.0-迁移映射表与spike结论.md` / `doc/P0.0a-整轮结束边界-定案.md` / `doc/P0-内核API实现指南.md` / `doc/P0-主体迁移-实现计划.md`；各 Phase 细化 `tasks/P0`–`P6.md`。
 - **如何验证 / 运行**（cwd=`重构后/agent-service`）：
-  - 类型检查：`npm run build`；全量测试：`npm test`（25 项，无 key 时 coding 冒烟 skip）。
+  - 类型检查：`npm run build`；全量测试：`npm test`（26 项，无 key 时 2 个 coding 冒烟 skip）。
   - coding 内核真实出字（需 key，留空 LLM_MODEL 即用内置 deepseek-v4-pro）：`LLM_API_KEY=<deepseek-key> node_modules/.bin/tsx --test src/kernel/coding-kernel.smoke.test.ts`。
 - **协作约定**：在 `重构后/` 内演进、**每步一个 commit**、关键节点停下等用户拍板（不擅自越级编码）。
 
@@ -43,7 +43,7 @@
 
 ## 一、模块完成清单（Phase 级 · 顺序推进）
 
-- [~] **P0 内核迁移** — agent-service `pi-agent-core → pi-coding-agent`：**核心完整完成 + 真实出字验证（25/25 带 key 全绿）**（剩工具/钩子/HITL 真触发冒烟，可选深化；B→A 删 core 挂 P2 后）→ [P0-内核迁移.md](./P0-内核迁移.md)
+- [~] **P0 内核迁移** — agent-service `pi-agent-core → pi-coding-agent`：**核心完整完成 + 真实出字验证（26/26 带 key 全绿）**（剩工具/钩子/HITL 真触发冒烟，可选深化；B→A 删 core 挂 P2 后）→ [P0-内核迁移.md](./P0-内核迁移.md)
 - [ ] **P1 Planner + 任务图 + 观测台 + 4 档自治度** → [P1-Planner与观测台.md](./P1-Planner与观测台.md)
 - [ ] **P2 Critic 评审 + 返工环 + 黑板 A2A** → [P2-Critic与黑板.md](./P2-Critic与黑板.md)
 - [ ] **P3 真 Agent 化阶段 3「设计」** → [P3-设计阶段.md](./P3-设计阶段.md)
@@ -83,10 +83,10 @@
   - [x] 子步骤① **IAgentSession 接缝**（解耦内核选择，build+测试绿）。
   - [x] **API 调研 + 决策**（ultracode 8-Agent 钉死 7 块 API）→ [doc/P0-内核API实现指南.md](./../doc/P0-内核API实现指南.md)，B1–B5 全部定案。
   - [x] **②–⑧ CodingAgentSession 做实**（`codingSession.ts` 387 行）：构造装配 + 事件映射 + 4 钩子 + before_agent_start 提示词覆写 + run·post 方法 + 技能·中断。离线构造冒烟 READY_OK、tsc + 测试绿、core 零回归。
-  - [x] 子步骤⑨ **真实「出字」冒烟 + G1 结构化断言（已补强）通过**：`coding-kernel.smoke.test.ts`（key 门控），真 DeepSeek `deepseek-v4-pro` 约 2.8s 产出规范 CRD（`CR-001..003` + 上溯到真实 `R-001..003`），`message.delta`/`message.end` 事件齐全。G1 断言已从「仅 CR-/『上溯』字样」补强为 **schema 格式（#/## 分节 + 列表）+ 上溯到真实上游 R- 编号**，连跑两次稳健；**全量 25 测试带 key 全绿（0 skip）**。
+  - [x] 子步骤⑨ **真实「出字」冒烟 + G1 结构化断言（已补强）通过**：`coding-kernel.smoke.test.ts`（key 门控），真 DeepSeek `deepseek-v4-pro` 约 2.8s 产出规范 CRD（`CR-001..003` + 上溯到真实 `R-001..003`），`message.delta`/`message.end` 事件齐全。G1 断言已从「仅 CR-/『上溯』字样」补强为 **schema 格式（#/## 分节 + 列表）+ 上溯到真实上游 R- 编号**，连跑两次稳健；material 阶段（`runStructure`）亦补真出字冒烟（schema 格式，落 `{_raw}`）；**全量 26 测试带 key 全绿（0 skip）**。
 - **下一步（P0 收尾 → P1）**：
   - [ ] （可选深化）工具/钩子/HITL **行为对齐**冒烟——需后端起服务（工具 callBackend 到 FastAPI internal/*）才能触发真工具调用，验证 pathGuard/audit/HITL 实际拦截。
-  - [ ] runStructure（material）真出字冒烟（同机制，当前与 core 一致返回 `{_raw}`）。
+  - [x] runStructure（material）真出字冒烟 — **已完成**（schema 格式断言通过，无结构化工具回填时落 `{_raw}`，与 core 一致）。
   - [ ] 转 **P1**：建议先按 **G4 拆 P1a（AgentRun 观测，无 Planner）/ P1b（Planner+自治度）**，详见 [P1-Planner与观测台.md](./P1-Planner与观测台.md) 及其评审追加。
   - 关键节点会停下汇报；core 默认路径全程零回归。
 
