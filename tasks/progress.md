@@ -65,8 +65,8 @@
 
 **✅ P0.0 本地 spike 已完成（2026-06-13）→ 判定 CONDITIONAL-GO**，见 [doc/P0.0-迁移映射表与spike结论.md](../doc/P0.0-迁移映射表与spike结论.md)。
 - 结论：内核具备复现 agent-service 全部对外契约的能力（55 项映射无「缺能力」阻断），但对抗校验抓到 **1 项真阻断**——`agent_end-once` 边界需重新定案。
-- **下一步（开 P0 主体前的设计前置）**：①整轮结束边界方案定案 + 「阈值压缩续跑」单测；②HITL 无头审批门保留；③`write` 命名冲突配置；④钩子经 `DefaultResourceLoader.extensionFactories` 注入。
-- 设计前置通过后，再开 `P0-内核迁移.md` 任务分解 ①–⑦（含 G1 结构化断言落地）。
+- **✅ 设计前置① 已完成**（2026-06-13）→ [doc/P0.0a-整轮结束边界-定案.md](./../doc/P0.0a-整轮结束边界-定案.md)：边界定案 = `await session.prompt()`（非 `waitForIdle`/非事件守卫），`turn-boundary.spike.test.ts` 6/6 通过、全量 24 测试 + tsc 构建均绿。
+- **下一步＝开 P0 主体迁移**（`P0-内核迁移.md` 任务分解 ①–⑦）：重写 `codingSession.ts`（用 `createAgentSession`，边界用 await prompt）、迁 8 工具 + 4 钩子、落地 G1 结构化断言；其中设计前置②③④（HITL 无头门 / write 冲突 / 钩子注入）随之实施。**仍停在此，等你确认是否开 P0 主体。**
 
 ---
 
