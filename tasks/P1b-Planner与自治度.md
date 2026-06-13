@@ -85,8 +85,8 @@
 - [x] ① 后端三实体 `TaskGraphNode`/`TaskGraphEdge`/`AutonomyPolicy`（entities.py，仿 AgentRun:206-229 / RtmEdge:162-173 / Setting:254-267）+ `models/__init__.py` 登记 — **✅ create_all 建表冒烟 + 13 测试零回归（commit 6ccf081）**
 - [x] ② `orchestrator/stage_map.py`：STAGE_13 + STAGE_13_TO_FLOW + to_flow()；gates.py 入口收口 — **✅ 27 单测 + 13 回归全绿（commit 97f02f9）**。⚠️ **stage_gates.py 收口推迟**：套 to_flow 会把 design 存成 7 段 'S2_design' 违背 D3 并致前端 findStage 返 null；裁定 current_stage 维持存 13-stage、仅门禁比对域归一。
 - [x] ③ `services/autonomy.py`：AutonomyLevel/ActionKind + needs_approval() 纯函数 + resolve_level() scope 就近覆盖 + 三档↔四档翻译 — **✅ 42 单测全绿（commit 407b969）**；接线判定点留 ⑧。
-- [ ] ④ `orchestrator/planner.py`：PlannerService（阶段目标→调 LLM→解析→落 TaskGraphNode/Edge）+ PlanValidator 纯函数（D6）
-- [ ] ⑤ `core/llm.py`：新增 `plan_taskgraph(stage,goal,context)->dict` + `_stub_plan`（四级回落，stub 产确定性线性图）
+- [x] ④ `orchestrator/planner.py`：PlannerService（阶段目标→调 LLM→解析→落 TaskGraphNode/Edge）+ PlanValidator 纯函数（D6） — **✅ 11 单测全绿（commit 5bb2232）**。⚠️ **待 ⑥⑦ 定**：`input_artifact_ids` stub 填上游 node_key（非真 Artifact.id），与边依赖冗余；现按「图内自洽」校验，真 Artifact 存在性 + edges/ids 取舍留执行器落实时定。
+- [x] ⑤ `core/llm.py`：新增 `plan_taskgraph(stage,goal,context)->dict` + `_stub_plan`（四级回落，stub 产确定性线性图）— **✅ 7 单测全绿（commit ba571b4）**；Planner 提示走 inline 默认，DB 槽位(⑩)后补。
 - [ ] ⑥ `orchestrator/scheduler.py`：ResumableScheduler（复用 dag._toposort + checkpoint/挂起/单步/改输入重跑驱动循环；节点执行体用 P1a record_agent_run 包裹；消费 autonomy.needs_approval）
 - [ ] ⑦ `state_machine.py` handle requirement 分支（:224-271）插 Planner 路径 + 旁路开关（else 保留现顺序流）
 - [ ] ⑧ 判定点改造：state_machine.py:573 / delegate/service.py:22,39 / gates.py:19 改调 needs_approval
