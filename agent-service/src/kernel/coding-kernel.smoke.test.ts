@@ -2,11 +2,11 @@
 //
 // 按 LLM_API_KEY 门控：无 key 自动 skip（保 CI 与本地零依赖跑通，不发真请求）；
 // 有 key（DeepSeek 联调）才真调 createAgentSession 走真模型，验证：
-//  - runRequirement('crd') 真实产出含 CR- 编号 + 「上溯」标注（G1 结构化断言，替代 sha256 严判）；
+//  - runRequirement('crd') 真实产出：schema 格式 + CR- 编号 + 上溯到真实上游 R-（G1 结构化断言，替代 sha256 严判）；
 //  - 流式 message.delta + 整轮 message.end 事件语义（P0.0a 边界）。
 //
-// 跑法（手动联调）：
-//   LLM_API_KEY=<deepseek-key> LLM_MODEL=deepseek-chat \
+// 跑法（手动联调，留空 LLM_MODEL 即用内置 deepseek-v4-pro）：
+//   LLM_API_KEY=<deepseek-key> \
 //     node_modules/.bin/tsx --test src/kernel/coding-kernel.smoke.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,8 +28,12 @@ test(
       "编号 CR-001 起，并以「（上溯：R-00x）」标注来源。用 #/## 分节，仅输出文档正文。";
     const md = await s.runRequirement("crd", upstream, sys);
     // —— G1 结构化断言（替代 core 的 sha256 双跑严判）——
+    // (a) schema/格式：Markdown 分节标题 + 列表项
+    assert.match(md, /^#{1,2}\s/m, "CRD 应有 #/## 分节标题（schema 格式）");
+    assert.match(md, /^[-*]\s/m, "CRD 应为 Markdown 列表项");
+    // (b) 编号 + 上溯链：CR- 编号 + 上溯到真实上游 R- 编号（非仅「上溯」字样）
     assert.match(md, /CR-\d+/, "CRD 应含 CR- 编号");
-    assert.match(md, /上溯/, "CRD 下游条目应含「上溯」标注");
+    assert.match(md, /上溯[：:]\s*R-\d+/, "CRD 条目应上溯到真实上游 R- 编号");
     // —— SSE 事件语义（P0.0a 边界）——
     assert.ok(events.includes("message.delta"), "应有流式 message.delta");
     assert.ok(events.includes("message.end"), "应有整轮 message.end");
