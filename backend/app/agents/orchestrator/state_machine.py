@@ -10,6 +10,7 @@
 
 handle() 是异步生成器，逐段 yield 文本增量；DB 写入复用传入的 session。
 """
+import contextlib
 import difflib
 import json
 import re
@@ -266,6 +267,9 @@ class Orchestrator:
                     if pid
                     else user_text
                 )
+                # P2：读同项目黑板的上游 Critic 评审结论拼进上游（默认关→不进，零回归）
+                if settings.critic_enabled and pid:
+                    upstream_md = await self._augment_with_blackboard(pid, upstream_md)
                 await self._advance_task(pid, session_id, steps, 1)  # 2 规划章节大纲
                 await self._advance_task(pid, session_id, steps, 2)  # 3 逐条产出需求项
                 if _openai_active():
@@ -285,10 +289,21 @@ class Orchestrator:
                     for chunk in _chunks(doc["markdown"], 400):
                         yield chunk
                 await self._advance_task(pid, session_id, steps, 3)  # 4 抽取追溯边(RTM)
+                # P2：Critic 评审 + 返工环（默认 critic_enabled=False→整段不进，零回归；
+                # 真流式 _openai_active 分支已增量吐出，本期不接，留后续 WBS）。
+                exhausted, last_review = False, None
+                if settings.critic_enabled and pid and not _openai_active():
+                    doc, exhausted, last_review = await self._critic_rework(
+                        pid, kind, doc, upstream_md or user_text, session_id, hitl, _run
+                    )
                 if pid:
                     _run.output_artifact_id = await self._save_requirement(
                         pid, kind, doc, session_id, hitl
                     )
+                    if exhausted:
+                        await self._escalate_rework_exhausted(
+                            pid, kind, _run.output_artifact_id, last_review, session_id, hitl
+                        )
                 await self._advance_task(pid, session_id, steps, 4)  # 5 自检覆盖率
             # 生成完成即清除步骤任务（问题6：仅生成中显示，完成后清除）。
             await self._clear_step_tasks(pid, kind, steps)
@@ -821,6 +836,133 @@ class Orchestrator:
                 },
             )
         return art_id
+
+    # -----------------------------------------------------------------------
+    # P2 · Critic 评审 + 返工环 + 黑板 A2A（默认 critic_enabled=False 时全不触发，零回归）
+    # -----------------------------------------------------------------------
+    async def _augment_with_blackboard(self, pid, upstream_md):
+        """读同项目黑板的 Critic 评审结论拼进上游，影响本次产出（DoD 黑板「读取并影响产出」闭环）。"""
+        from ...services.blackboard import read_messages
+
+        msgs = await read_messages(self.db, pid, topic="critic:review", limit=5)
+        if not msgs:
+            return upstream_md
+        notes = []
+        for m in msgs:
+            p = m.payload or {}
+            tips = "；".join(i.get("message", "") for i in (p.get("issues") or [])[:3])
+            notes.append(f"- 上游 {str(p.get('kind', '?')).upper()} 评审分 {p.get('score')}：{tips}")
+        return (upstream_md or "") + "\n\n# 黑板·上游 Critic 评审参考（请规避同类问题）\n" + "\n".join(notes)
+
+    def _inject_feedback(self, upstream_md, review):
+        """把 Critic 评语作为追加上游约束拼到 upstream 尾（R2-1：这是『返工』，非 policy 原样重试）。"""
+        issues = "\n".join(
+            f"- [{i.get('severity', '')}] {i.get('message', '')}" for i in review.get("issues", [])
+        ) or "（无具体问题，请整体提升完整性/一致性/可追溯性）"
+        sugg = "；".join(s if isinstance(s, str) else str(s) for s in review.get("suggestions", []))
+        return (
+            (upstream_md or "")
+            + "\n\n# Critic 返工意见（上一版未达标，请据此修正后重新产出，逐条回应并保留编号与『上溯』链）\n"
+            + f"评分 {review.get('score')}（通过阈值 {settings.critic_pass_score}）\n问题：\n{issues}\n"
+            + (f"建议：{sugg}\n" if sugg else "")
+        )
+
+    async def _critic_rework(self, pid, kind, doc, upstream_md, session_id, hitl, run):
+        """Critic 评审 + 返工循环。返回 (最终 doc, exhausted, last_review)。
+
+        每轮：review → 落 CriticReview + 发 critic.review.created + post 黑板 → 通过则停；
+        未通过且 rework_enabled 且未达 max_rework_rounds 则注入反馈重生成（发 rework.started）；
+        达上限 / rework 关 仍不过 → exhausted=True + 发 rework.exhausted（升级由调用方落库后做）。
+        仅 settings.critic_enabled 时被调用（生成分支已守卫）。
+        """
+        from ...models.entities import CriticReview
+        from ..critic.agent import review as critic_review
+        from ...services.blackboard import post_message
+
+        cur_doc = doc
+        cur_upstream = upstream_md
+        max_rounds = settings.max_rework_rounds
+        last_review = None
+        exhausted = False
+        run_id = getattr(run, "run_id", None)
+        for rnd in range(max_rounds + 1):
+            rv = await critic_review(kind, cur_doc["markdown"], cur_upstream)
+            last_review = rv
+            cr = CriticReview(
+                project_id=pid,
+                agent_run_id=run_id,
+                artifact_id=None,  # 返工趁未落库，无 artifact_id
+                score=rv["score"],
+                passed=rv["passed"],
+                issues=rv["issues"],
+                suggestions=rv["suggestions"],
+                round_no=rnd + 1,
+            )
+            self.db.add(cr)
+            await self.db.flush()
+            cr_id = str(cr.id)  # commit 前缓存（expire 坑）
+            await self.db.commit()
+            with contextlib.suppress(Exception):
+                await publish(str(pid), "critic.review.created", {
+                    "review_id": cr_id, "project_id": str(pid), "agent_run_id": run_id,
+                    "kind": kind, "score": rv["score"], "passed": rv["passed"], "round": rnd + 1,
+                })
+            with contextlib.suppress(Exception):  # 黑板生产：评审结论留给下游 Agent（旁路）
+                await post_message(
+                    self.db, pid, from_role="agent:critic", topic="critic:review",
+                    payload={"kind": kind, "score": rv["score"], "passed": rv["passed"], "issues": rv["issues"]},
+                    stage="requirement",
+                )
+            if rv["passed"]:
+                break
+            if rnd == max_rounds or not settings.rework_enabled:
+                exhausted = True
+                with contextlib.suppress(Exception):
+                    await publish(str(pid), "rework.exhausted", {
+                        "project_id": str(pid), "kind": kind, "rounds": rnd + 1, "final_score": rv["score"],
+                    })
+                break
+            with contextlib.suppress(Exception):  # 未过未耗尽：带反馈重做（『返工』）
+                await publish(str(pid), "rework.started", {
+                    "project_id": str(pid), "kind": kind, "round": rnd + 1, "score": rv["score"],
+                })
+            # 注入基于原始 upstream（非累积历史反馈）：每轮 review 全面评审当前产物，
+            # rv 已含当前全部问题；未修的旧问题下一轮会重新出现，故无需累积（防 prompt 膨胀）。
+            cur_upstream = self._inject_feedback(upstream_md, rv)
+            cur_doc = await generate(kind, cur_upstream, session_id=session_id)
+        return cur_doc, exhausted, last_review
+
+    async def _escalate_rework_exhausted(self, pid, kind, art_id, last_review, session_id, hitl):
+        """返工耗尽：强制建 PendingChange + hitl.request 升级人工（D6）。
+
+        不经 effective_approval（autonomy.py:202 无 policy 时 critic_alert→False，零配置会
+        失效）——耗尽是确定性硬升级，无条件交人工裁决，即便 Auto/high 档也升级。
+        """
+        score = last_review.get("score") if last_review else None
+        issues = last_review.get("issues") if last_review else []
+        pc = PendingChange(
+            project_id=pid,
+            target_type="artifact",
+            target_id=art_id,
+            op="update",
+            diff={
+                "type": kind, "title": kind.upper(), "reason": "critic_rework_exhausted",
+                "note": f"Critic 返工 {settings.max_rework_rounds} 轮仍未达标"
+                        f"（评分 {score} < 阈值 {settings.critic_pass_score}），请人工裁决",
+                "score": score, "issues": issues,
+            },
+            diff_blocks=[],
+            source_actor="agent:critic",
+            hitl_mode=hitl,
+        )
+        self.db.add(pc)
+        await self.db.flush()
+        pc_id = str(pc.id)
+        await self.db.commit()
+        with contextlib.suppress(Exception):
+            await publish(session_id, "hitl.request", {
+                "pending_change_id": pc_id, "kind": kind, "reason": "critic_rework_exhausted", "count": 1,
+            })
 
     async def _save_edit_pending(self, pid, kind, target_id, old_md, new_md, session_id, hitl):
         """定向编辑（问题2）：对当前工件切 update diff 块，建 PendingChange(op=update)，

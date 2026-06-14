@@ -837,7 +837,7 @@ def _stub_critique(kind: str, content: str) -> dict:
     score = round(min(score, 1.0), 3)
     return {
         "score": score,
-        "passed": score >= 0.85,  # stub 自评仅参考；真实阈值由业务层 critic_pass_score 判定
+        "passed": score >= settings.critic_pass_score,  # 与业务层阈值一致，避免 Critic 路径出现 0.85 歧义
         "issues": issues,
         "suggestions": [i["message"] for i in issues] or ["质量良好，无显著问题"],
     }
