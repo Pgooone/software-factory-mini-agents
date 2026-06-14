@@ -305,6 +305,52 @@ class AutonomyPolicy(Base):
 
 
 # ---------------------------------------------------------------------------
+# P2 · Critic 评审 + 返工环 + 黑板 A2A（tasks/P2-Critic与黑板.md，D7/D8 定案）
+# ---------------------------------------------------------------------------
+class CriticReview(Base):
+    """Critic 评审记录（P2·评审 + 返工环，D7）。
+
+    旁路观测：``agent_run_id`` / ``artifact_id`` 用软引用 String(36)（与 AgentRun 同精神，
+    不级联删——返工会重跑替换被评审的 run/artifact，评审历史须留存）。
+    ``score`` 为 LLM 评分 0~1，通过阈值是独立的 ``critic_pass_score``（config.py），
+    **绝不复用** RTM 覆盖率门限 0.85（R2-2）。``round_no`` 是返工代次（列名避 SQL round）。
+    """
+
+    __tablename__ = "critic_review"
+    __table_args__ = (Index("idx_critic_review_run", "agent_run_id", "round_no"),)
+    id: Mapped[str] = PK()
+    project_id: Mapped[str] = FK("project.id")
+    agent_run_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # 软引用 AgentRun
+    artifact_id: Mapped[str | None] = mapped_column(String(36), nullable=True)  # 软引用被评审工件
+    score: Mapped[float | None] = mapped_column(Numeric, nullable=True)  # LLM 评分 0~1
+    passed: Mapped[bool] = mapped_column(Boolean, default=False)
+    issues: Mapped[list] = mapped_column(JSON, default=list)  # [{severity, message, ...}]
+    suggestions: Mapped[list] = mapped_column(JSON, default=list)  # [str | {...}]
+    round_no: Mapped[int] = mapped_column(Integer, default=1)  # 返工代次（避 SQL 关键字 round）
+    created_at = created()
+
+
+class AgentMessage(Base):
+    """黑板消息（P2·黑板 A2A，D8）：同项目内 Agent 异步留言，供后续 Agent 读取影响产出。
+
+    纯追加表（无 updated_at，对齐 Message/DelegateAudit）。``to_role`` 空＝广播给全体；
+    指定＝定向。``payload`` 结构化落 JSON。按 (project_id, stage, topic) 检索。
+    ``stage`` 存 13-stage key（与 AgentRun.stage / TaskGraphNode.stage 同源）。
+    """
+
+    __tablename__ = "agent_message"
+    __table_args__ = (Index("idx_agent_message_lookup", "project_id", "stage", "topic"),)
+    id: Mapped[str] = PK()
+    project_id: Mapped[str] = FK("project.id")
+    stage: Mapped[str | None]  # 13-stage key
+    from_role: Mapped[str]  # 如 agent:critic / agent:requirement
+    to_role: Mapped[str | None]  # 空＝广播；指定＝定向
+    topic: Mapped[str]  # 主题键，黑板订阅维度
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)  # 结构化消息体
+    created_at = created()
+
+
+# ---------------------------------------------------------------------------
 # 通知中心（M4 P2 5.1）
 # ---------------------------------------------------------------------------
 class Notification(Base):

@@ -15,7 +15,7 @@ from typing import AsyncIterator
 
 from ..config import settings
 
-# 九类事件（七类基线 + P1a agentrun.created/updated；对齐前端 useSseStream + 骨架 §4.4）
+# 十二类事件（七类基线 + P1a agentrun.* 两类 + P2 critic/rework 三类；对齐前端 useSseStream + 骨架 §4.4）
 EVENTS = {
     "message.delta",
     "message.end",
@@ -26,6 +26,9 @@ EVENTS = {
     "tool.call",
     "agentrun.created",  # P1a 新增：AgentRun 创建（一次 Agent 执行开始）
     "agentrun.updated",  # P1a 新增：AgentRun 状态变更（含终态 succeeded/failed）
+    "critic.review.created",  # P2 新增：Critic 评审记录创建
+    "rework.started",  # P2 新增：返工环启动（评审不达标，带反馈重做）
+    "rework.exhausted",  # P2 新增：返工次数耗尽（达上限仍未过，升级人工）
 }
 
 _KEEPALIVE_TIMEOUT = 15.0  # 秒，无事件时发 keepalive

@@ -47,5 +47,16 @@ class Settings(BaseSettings):
     # 一字不改（零回归）。显式置 True（PLANNER_ENABLED=1）才走规划生成整个三件套。
     planner_enabled: bool = False
 
+    # ---- Critic 评审 + 返工环总开关（P2）----
+    # 默认全关：state_machine 产物落库前不进 Critic 关卡，字节级退回 P1 行为（零回归）。
+    # 显式置 True 才启用 LLM 评审与自治返工。
+    critic_enabled: bool = False
+    rework_enabled: bool = False
+    # Critic 通过阈值：独立于 RTM 覆盖率门限 COVERAGE_GATE=0.85（services/rtm.py）。
+    # LLM 评分不可复现、语义与覆盖率无关，绝不复用 0.85；此为待校准初值（P2 R2-2）。
+    critic_pass_score: float = 0.7
+    # 返工硬上限：超过即升级人工（建 pending + hitl.request），防 LLM 抖动死循环。
+    max_rework_rounds: int = 2
+
 
 settings = Settings()
