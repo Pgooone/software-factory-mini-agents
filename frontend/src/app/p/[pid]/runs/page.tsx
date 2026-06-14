@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { RunDetailDrawer } from "@/components/run/RunDetailDrawer";
 import { TaskGraphView } from "@/components/run/TaskGraphView";
 import { AutonomyPolicyPanel } from "@/components/run/AutonomyPolicyPanel";
+import { BlackboardView } from "@/components/run/BlackboardView";
 
 // AgentRun 观测台列表页（P1a 只读）
 // REST + TanStack Query 轮询（不订阅 SSE，实时消费推 P6）。
@@ -101,6 +102,11 @@ export default function RunsPage() {
           </tbody>
         </table>
       )}
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-lg font-semibold text-text">黑板消息流</h2>
+        <BlackboardView pid={pid} />
       </section>
 
       <RunDetailDrawer runId={activeRunId} onClose={() => setActiveRunId(null)} />

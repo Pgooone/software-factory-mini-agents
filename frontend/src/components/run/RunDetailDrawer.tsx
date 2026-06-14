@@ -10,6 +10,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { RunTimeline } from "./RunTimeline";
+import { ReviewTrail } from "./ReviewTrail";
 
 // AgentRun 详情抽屉（P1a 只读）：受控 Dialog，按 runId 拉详情后渲染时间线。
 
@@ -71,7 +72,10 @@ export function RunDetailDrawer({
             ) : isError || !run ? (
               <p className="text-sm text-error">未找到该 AgentRun 或加载失败。</p>
             ) : (
-              <RunTimeline run={run} />
+              <div className="space-y-4">
+                <RunTimeline run={run} />
+                <ReviewTrail runId={run.id} />
+              </div>
             )}
           </div>
         </div>

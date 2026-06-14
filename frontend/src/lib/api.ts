@@ -622,6 +622,26 @@ export const api = {
       `/skills${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ""}`
     ),
 
+  // --- Critic 评审轨迹（P2 只读） ---
+  /** 某 AgentRun 的多轮评审记录（后端按 round 升序，分页信封）。 */
+  runReviews: (runId: string) =>
+    req<CriticReviewDto[]>(`/agent-runs/${runId}/reviews`),
+  /** 项目级评审记录（后端按时间倒序，分页信封）。 */
+  criticReviews: (pid: string) =>
+    req<CriticReviewDto[]>(`/projects/${pid}/critic-reviews`),
+
+  // --- 黑板消息流（P2 只读） ---
+  /** 项目级黑板消息（支持 stage/topic 过滤，分页信封）。 */
+  blackboard: (pid: string, opts?: { stage?: string; topic?: string }) => {
+    const q = new URLSearchParams();
+    if (opts?.stage) q.set("stage", opts.stage);
+    if (opts?.topic) q.set("topic", opts.topic);
+    const qs = q.toString();
+    return req<BlackboardMsgDto[]>(
+      `/projects/${pid}/blackboard${qs ? `?${qs}` : ""}`
+    );
+  },
+
   // --- AgentRun 观测台（P1a 只读） ---
   /** AgentRun 列表（支持 status/stage 过滤）。后端返回分页信封，req 已取 data 数组。 */
   agentRuns: (pid: string, opts?: { status?: string; stage?: string }) => {
@@ -807,6 +827,44 @@ export interface AgentRunDto {
   timing: { startedAt?: string; endedAt?: string; durationMs?: number } | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Critic 评审单条问题（severity + message）。 */
+export interface CriticIssue {
+  severity: string;
+  message: string;
+}
+
+/**
+ * Critic 评审记录 DTO（P2 只读）。camelCase 对齐后端 critic_reviews.py:_dto。
+ * score 为 0~1 float 或 null；issues/suggestions 可能为空数组。
+ */
+export interface CriticReviewDto {
+  id: string;
+  projectId: string;
+  agentRunId: string | null;
+  artifactId: string | null;
+  score: number | null;
+  passed: boolean;
+  issues: CriticIssue[];
+  suggestions: string[];
+  round: number;
+  createdAt: string | null;
+}
+
+/**
+ * 黑板消息 DTO（P2 只读）。camelCase 对齐后端 blackboard.py:_dto。
+ * payload 为任意对象；toRole 可能为 null（广播）。
+ */
+export interface BlackboardMsgDto {
+  id: string;
+  projectId: string;
+  stage: string | null;
+  fromRole: string;
+  toRole: string | null;
+  topic: string;
+  payload: Record<string, any>;
+  createdAt: string | null;
 }
 
 /**
