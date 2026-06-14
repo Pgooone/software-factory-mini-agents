@@ -264,15 +264,17 @@ async def test_agent_run_recorded(client):
         json={"role": "user", "content": "生成 CRD", "hitlMode": "Auto"},
     )
     await _wait_artifact(client, pid, "crd")
-    # AgentRun 应被记录（轮询等异步落库）
+    # AgentRun 应被记录（轮询等异步落库 + 收尾 succeeded——工件落库在 record_agent_run
+    # 上下文体内、status=succeeded 在退出后的 finally，存在「工件可见但 run 仍 running」时序窗）
     runs = []
+    req_run = None
     for _ in range(30):
         runs = (await client.get(f"/api/v1/projects/{pid}/agent-runs", headers=H)).json()["data"]
-        if runs:
+        req_run = next((r for r in runs if r["stage"] == "requirement"), None)
+        if req_run and req_run["status"] == "succeeded":
             break
         await asyncio.sleep(0.1)
     assert runs, "未记录 AgentRun"
-    req_run = next((r for r in runs if r["stage"] == "requirement"), None)
     assert req_run, f"无 requirement AgentRun: {runs}"
     assert req_run["agentRole"] == "agent:requirement"
     assert req_run["status"] == "succeeded", req_run
