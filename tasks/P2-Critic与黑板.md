@@ -126,3 +126,18 @@
 ### 下一步
 P2 收官即 **MVP v1（P0–P2）达成** → **G5 go/no-go 关卡待用户拍板**（是否继续重量级 P3–P6）；
 B→A 删 core（G6）亦挂此后。
+
+---
+
+## P2.1 追加（2026-06-14，真流式接 Critic · 真 DeepSeek 验收）
+
+D1 原把真流式 `_openai_active`（OpenAI 兼容端点如 DeepSeek）排除在 Critic 外（MVP 最小化）。
+真 DeepSeek 端到端验收需要，去掉 state_machine 返工守卫的 `not _openai_active()`：真流式也接
+Critic 返工——首版评审、返工版经 `generate` 非流式重做后落库（前端流式区见首版、最终工件为返工
+终版，UX 取舍）。`critic_enabled` 仍是唯一总开关（默认 False 零回归不变，全量 **162 绿**）。
+
+**真 DeepSeek 验收（critic_pass_score=0.9）**：完整 **fail→返工→通过**——第1轮 score=0.85
+未通过 → 注入评审反馈、DeepSeek 带反馈重做 → 第2轮 score=0.95 通过。Monitor 实测一次产出
+5 次 `chat/completions`；前端 ReviewTrail 可视化 2 轮评审轨迹（第1轮红「未通过」+ 第2轮绿
+「通过」）。DeepSeek 经会话级 OpenAI 兼容端点接入（AES 加密落库，前端只见密文）。验收脚本
+`tests/verify_p2_mvp.py`（stub 离线）+ `/tmp/deepseek_e2e.py`（真 LLM，需 key、不入仓）。

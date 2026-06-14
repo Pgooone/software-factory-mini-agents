@@ -289,10 +289,11 @@ class Orchestrator:
                     for chunk in _chunks(doc["markdown"], 400):
                         yield chunk
                 await self._advance_task(pid, session_id, steps, 3)  # 4 抽取追溯边(RTM)
-                # P2：Critic 评审 + 返工环（默认 critic_enabled=False→整段不进，零回归；
-                # 真流式 _openai_active 分支已增量吐出，本期不接，留后续 WBS）。
+                # P2：Critic 评审 + 返工环（默认 critic_enabled=False→整段不进，零回归）。
+                # P2.1：真流式 _openai_active 分支也接 Critic——首版已增量吐出，返工版经
+                # generate 非流式重做后落库（前端流式区见首版、最终工件为返工终版，UX 取舍）。
                 exhausted, last_review = False, None
-                if settings.critic_enabled and pid and not _openai_active():
+                if settings.critic_enabled and pid:
                     doc, exhausted, last_review = await self._critic_rework(
                         pid, kind, doc, upstream_md or user_text, session_id, hitl, _run
                     )
