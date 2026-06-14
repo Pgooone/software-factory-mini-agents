@@ -800,6 +800,140 @@ async def plan_taskgraph(stage: str, goal: str, context: dict | None = None) -> 
     return _stub_plan(stage, goal, context)
 
 
+# ---------------------------------------------------------------------------
+# P2 · Critic 评审（产物 → 结构化评分 JSON；模仿 plan_taskgraph 的 provider 分级）
+# ---------------------------------------------------------------------------
+_CRITIC_PROMPT = (
+    "你是严格的需求文档评审专家（Critic）。评审给定产物的质量并仅输出 JSON：\n"
+    '{"score": 0.0~1.0, "passed": true/false, '
+    '"issues": [{"severity": "high|medium|low", "message": "问题"}], '
+    '"suggestions": ["改进建议"]}\n'
+    "评审维度：完整性、一致性、可测性、与上游的可追溯性（编号与『上溯』链）、逻辑无矛盾。"
+    "score 越高质量越好。仅输出 JSON，不要多余文字。"
+)
+
+
+def _stub_critique(kind: str, content: str) -> dict:
+    """离线兜底：确定性评审（无随机/时间/外网，双跑结构一致，铁律#3）。
+
+    依文档可测特征打分（基础 0.6 + 含『上溯』追溯行/编号节点/足够长度各加分），仅供
+    本地零依赖与 CI 跑通 Critic 闭环；真实质量判断需 anthropic/openai provider。返工编排
+    的控制流测试用 monkeypatch 注入评分序列，不依赖本函数自然产生 fail→pass。
+    """
+    score = 0.6
+    issues: list[dict] = []
+    if re.search(r"上溯|derive", content):
+        score += 0.2
+    else:
+        issues.append({"severity": "medium", "message": "缺少『上溯』追溯行，无法建立 RTM 派生边"})
+    if re.search(r"(?:PRD|CR|DSG|R)-[A-Za-z0-9-]+", content):
+        score += 0.1
+    else:
+        issues.append({"severity": "high", "message": "缺少编号节点（如 CR-001），无法落 RTM"})
+    if len(content) >= 200:
+        score += 0.1
+    else:
+        issues.append({"severity": "low", "message": "文档过短，内容可能不完整"})
+    score = round(min(score, 1.0), 3)
+    return {
+        "score": score,
+        "passed": score >= 0.85,  # stub 自评仅参考；真实阈值由业务层 critic_pass_score 判定
+        "issues": issues,
+        "suggestions": [i["message"] for i in issues] or ["质量良好，无显著问题"],
+    }
+
+
+def _parse_critique_json(raw: str) -> dict:
+    """从 LLM 文本解析评审 JSON（容忍 ```json 围栏 / 前后说明）。模仿 _parse_plan_json。
+
+    解析失败或缺 score → 抛异常，由 ``critique`` 回落 stub（铁律#3）。
+    """
+    text = _strip_think(raw or "")
+    text = re.sub(r"```(?:json)?", "", text).strip()
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end == -1 or end < start:
+        raise ValueError("no JSON object in critique output")
+    obj = json.loads(text[start : end + 1])
+    if not isinstance(obj, dict) or "score" not in obj:
+        raise ValueError("critique JSON missing score")
+    obj.setdefault("passed", False)
+    obj.setdefault("issues", [])
+    obj.setdefault("suggestions", [])
+    return obj
+
+
+async def critique(kind: str, content: str, upstream: str = "") -> dict:
+    """产物 → 评审 JSON（Critic 的 LLM 入口，P2）。
+
+    返回 ``{score: float, passed: bool, issues: list, suggestions: list}``。四级回落复刻
+    ``plan_taskgraph``：会话级 OpenAI 兼容端点 → 会话级 anthropic → 全局 anthropic →
+    ``_stub_critique``（确定性兜底，铁律#3）。passed 的最终判定在业务层 agents/critic/agent.py
+    用 ``critic_pass_score`` 覆盖（R2-2），此处仅透传 LLM 自评。
+    """
+    system = get_active_prompt("agent.critic") or _CRITIC_PROMPT
+    user = json.dumps(
+        {"kind": kind, "content": content[:120000], "upstream": upstream[:40000]},
+        ensure_ascii=False,
+    )
+
+    # ① 会话级 OpenAI 兼容端点
+    m = get_active_model()
+    if m and m.get("base_url") and m.get("provider") not in (None, "stub", "anthropic"):
+        try:
+            out = await _openai_chat(
+                system, user, m.get("model") or settings.llm_model, m["base_url"], m.get("api_key")
+            )
+            if out and out.strip():
+                return _parse_critique_json(out)
+        except Exception:
+            pass  # 回落（铁律#3）
+    # ② 会话级 anthropic 覆盖
+    elif m and m.get("provider") == "anthropic" and m.get("api_key"):
+        try:
+            from anthropic import AsyncAnthropic
+
+            client = (
+                AsyncAnthropic(api_key=m["api_key"], base_url=m["base_url"])
+                if m.get("base_url")
+                else AsyncAnthropic(api_key=m["api_key"])
+            )
+            resp = await client.messages.create(
+                model=m.get("model") or settings.llm_model,
+                max_tokens=2048,
+                temperature=0,
+                system=system,
+                messages=[{"role": "user", "content": user}],
+            )
+            out = "".join(b.text for b in resp.content if b.type == "text")
+            if out and out.strip():
+                return _parse_critique_json(out)
+        except Exception:
+            pass
+
+    # ③ 全局 anthropic provider
+    if settings.llm_provider == "anthropic" and settings.llm_api_key:
+        try:
+            from anthropic import AsyncAnthropic
+
+            client = AsyncAnthropic(api_key=settings.llm_api_key)
+            resp = await client.messages.create(
+                model=settings.llm_model,
+                max_tokens=2048,
+                temperature=0,
+                system=system,
+                messages=[{"role": "user", "content": user}],
+            )
+            out = "".join(b.text for b in resp.content if b.type == "text")
+            if out and out.strip():
+                return _parse_critique_json(out)
+        except Exception:
+            pass
+
+    # ④ 最终兜底：确定性 stub
+    return _stub_critique(kind, content)
+
+
 async def generate_requirement_stream(kind: str, upstream: str):
     """三件套流式生成，逐 token 产出 (channel, text)（channel: reasoning|content）。
 
