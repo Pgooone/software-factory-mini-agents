@@ -58,3 +58,10 @@ async def test_review_threshold_independent_of_llm_selfeval(monkeypatch):
     monkeypatch.setattr(settings, "critic_pass_score", 0.8)
     r2 = await review("crd", "x")
     assert r2["passed"] is False  # 0.72 < 0.8
+
+
+def test_p2_events_in_whitelist():
+    """P2 三个新 SSE 事件必须在 EVENTS 白名单（跨栈契约 D9，不可绕过）。"""
+    from app.core.events import EVENTS
+
+    assert {"critic.review.created", "rework.started", "rework.exhausted"} <= EVENTS

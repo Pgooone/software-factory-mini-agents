@@ -5,8 +5,8 @@
 > 细化状态：✅ 已定稿 v1 · 2026-06-11（评审通过，待 P1 完成后开工）。
 
 ## 状态
-- [ ] **本 Phase 整体完成**
-- 当前状态：未开始
+- [x] **本 Phase 整体完成**
+- 当前状态：✅ 已完成（2026-06-14，详见文末「✅ P2 完成签收」）
 - 前置依赖：P1 完成（AgentRun / 观测台 / 自治度）
 - 阻塞下游：P3–P5 依赖 P2（Critic 评审 / 返工 / 黑板）
 
@@ -84,3 +84,45 @@
 
 ### R2-3【参考】极简 Critic 可前移（见 P1 R1-3）
 - 若 P1 已前移极简校验给 Planner 兜底，本 Phase 的 Critic 为其**完整化**；注意避免重复实现，复用同一评分 schema 与事件。
+
+---
+
+## ✅ P2 完成签收（2026-06-14）
+
+**整体完成**：Critic 评审 + 返工环 + 黑板 A2A 全链路落地，`critic_enabled`/`rework_enabled`
+默认关零回归。后端全量 pytest **161 绿**（P1 基线 153 + P2 单测 8）+ 前端 typecheck/lint 绿。
+
+### 落地实现（commit 链，每步一 commit）
+- P2① 配置/实体/事件白名单（CriticReview/AgentMessage + 4 配置 + 3 SSE 事件）
+- P2② Critic Agent（`llm.critique` 四级 provider 回落 + `_stub_critique` + `critic/agent.review`）
+- P2③ 黑板服务 `blackboard.py`（post/read，广播语义）
+- P2④ 返工编排（`state_machine`：`_critic_rework`/`_inject_feedback`/
+  `_escalate_rework_exhausted`/`_augment_with_blackboard`）
+- P2⑤ REST 端点（reviews / critic-reviews / blackboard + internal 投递）
+- P2⑥ 前端观测台（ReviewTrail 评审轨迹 + BlackboardView 黑板流，REST 轮询）
+
+### DoD 对照（§6）
+1. ✅ 受控产物经 Critic 产出可见评分 + 问题清单（CriticReview 落库 + ReviewTrail 展示）
+2. ✅ 不达标自动返工且观测台可见轨迹（`_critic_rework` + `rework.started` + round_no 递增）
+3. ✅ 超最大轮次升级 HITL（`_escalate_rework_exhausted` 强制建 pending + `hitl.request`）
+4. ✅ 黑板消息可被同项目其它 Agent 读取并影响产出（`critic:review` topic 生产/消费闭环；
+   P2 内为 requirement 阶段内闭环，跨阶段下游消费待 P3 真 Agent 化）
+5. ✅ 既有 RTM≥0.85 门独立仍有效（不碰 gate 链；critic_pass_score 独立；默认关零回归）
+
+### 与细化基线的承重偏差（源码核对后定案，详见实施计划 D1–D10）
+- **R2-1**：返工**自建循环**，仅复用 `EscalateToHitl` 类型概念；耗尽升级**改为强制建
+  PendingChange + hitl.request**（非 raise EscalateToHitl）——因 `effective_approval` 对
+  `critic_alert` 在无 policy 时回落 False（autonomy.py:202），零配置会失效，故硬升级绕开它。
+- **R2-2**：✅ `critic_pass_score`（默认 0.7）单独命名、与 RTM `COVERAGE_GATE=0.85` 并存独立。
+- **范围收敛（D1/D5）**：返工仅接顺序非流式 generate 路径；真流式 `_openai_active`、pi-WS
+  旁路、Planner TaskGraph rerun、在 pass_gate/finalize 叠加 Critic 门 — 均**本期不做**，已登记。
+- **测试细节**：黑板「并发」未测（AsyncSession 非并发安全 + `:memory:` 隔离，伪命题，按
+  simplicity 去掉）；前端「冒烟」以 typecheck/lint 为准（无运行时点击基建）。
+
+### 三视角对抗审查（正确性 / 契约 / 零回归）通过，修正已落地
+- `llm._stub_critique` passed 改用 critic_pass_score（消歧）；CLAUDE.md 九→十二事件同步；
+  `test_agent_run_recorded` 既有时序 flaky 顺带修复。
+
+### 下一步
+P2 收官即 **MVP v1（P0–P2）达成** → **G5 go/no-go 关卡待用户拍板**（是否继续重量级 P3–P6）；
+B→A 删 core（G6）亦挂此后。

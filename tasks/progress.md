@@ -3,7 +3,7 @@
 > 本文件是 sf-mini「确定性流水线引擎 → 多 Agent 协作软件工厂」重构的总进度看板。
 > 每个 Phase 的细化内容见同目录 `P0`–`P6` 文件（忠实复刻《Phase 细化工作簿》定稿 + 进度字段 + 评审追加）。
 > **维度区分**：Phase（P0–P6）= 重构本系统的**建设阶段**；STAGE（13 阶段）= 系统对外产出的**产品阶段**。两者不同维度。
-> 最近更新：2026-06-14（**P1b 整体完成**：Planner+TaskGraph+可恢复执行器+四档自治+真实收集+端点+前端，WBS ①~⑮ 全做完；后端全量 pytest 143 绿 + 前端 typecheck/lint 绿；planner_enabled 默认关零回归。下一步 P2 Critic 评审+返工环+黑板 A2A）。
+> 最近更新：2026-06-14（**P2 整体完成**：Critic 评审 + 返工环 + 黑板 A2A，后端全量 pytest 161 绿 + 前端 typecheck/lint 绿；critic_enabled/rework_enabled 默认关零回归。**MVP v1（P0–P2）达成**，下一步 G5 go/no-go 关卡待拍板）。
 
 ---
 
@@ -11,7 +11,7 @@
 
 - **活动仓库**：`重构后/`（git 仓库；工作空间根 `sf-mini/` 不是 git）。母体只读第一权威：`重构前源代码/software-factory-mini-master/`。
 - **当前状态**：**P0 核心完整收尾、真实验证**。`agent-service` 内核 `pi-agent-core → pi-coding-agent` 已做实（`src/kernel/codingSession.ts` 的 `CodingAgentSession`，387 行，实现 `IAgentSession` 全部方法）；coding 内核经**真 DeepSeek 端到端产出规范 CRD**（`CR-` 编号 + 上溯到真实上游 `R-`，G1 结构化断言已补强为 schema+上溯链、连跑稳健通过）；material 阶段（`runStructure`）亦真出字冒烟通过；**全量 26 测试带 key 全绿（0 skip）、tsc 绿、core 默认路径零回归**（`AGENT_KERNEL` 默认 core，coding 可选回落）。
-- **下一步**（详见「三、当前焦点」）：**P0/P1a/P1b 均已完成**（P1b：Planner+TaskGraph+可恢复执行器+四档自治+真实收集+端点+前端，后端 143 pytest 绿/前端 typecheck·lint 绿/planner_enabled 默认关零回归）。**下一步 P2**（Critic 评审 + 返工环 + 黑板 A2A，MVP v1=P0–P2 收官，P2 后 go/no-go 关卡 G5）。B→A 删 core 挂 P2 后（G6）。
+- **下一步**（详见「三、当前焦点」）：**P0/P1a/P1b/P2 均已完成**（P2：Critic 评审 + 返工环 + 黑板 A2A，后端 161 pytest 绿/前端 typecheck·lint 绿/critic_enabled 默认关零回归，详见 [P2-Critic与黑板.md](./P2-Critic与黑板.md) 文末签收）。**MVP v1（P0–P2）已达成 → 下一步 G5 go/no-go 关卡待用户拍板**（是否继续重量级 P3–P6）；B→A 删 core 挂此后（G6）。
 - **关键文档**：决策 `doc/决策记录.md`；P0 依据 `doc/P0.0-迁移映射表与spike结论.md` / `doc/P0.0a-整轮结束边界-定案.md` / `doc/P0-内核API实现指南.md` / `doc/P0-主体迁移-实现计划.md`；各 Phase 细化 `tasks/P0`–`P6.md`。
 - **如何验证 / 运行**（cwd=`重构后/agent-service`）：
   - 类型检查：`npm run build`；全量测试：`npm test`（26 项，无 key 时 2 个 coding 冒烟 skip）。
@@ -35,7 +35,7 @@
 
 **中 / 轻级**
 - [ ] **G6 旧状态机退役时点**（→ P1 R1-4）：D §1.4 说「退役」、P1 又说「可旁路」，何时真删未定。仿内核 A 阶段设显式删除关卡，避免长期双路径。
-- [ ] **G7 「0.85」语义偷换**（→ P2 R2-2）：RTM 0.85（规则、确定）≠ Critic LLM 评分阈值（未校准、不可复现）。Critic 阈值单独命名、单独校准、与规则门并存。
+- [x] **G7 「0.85」语义偷换**（→ P2 R2-2）：RTM 0.85（规则、确定）≠ Critic LLM 评分阈值（未校准、不可复现）。Critic 阈值单独命名、单独校准、与规则门并存。**✅ P2 落地：critic_pass_score 默认 0.7，与 COVERAGE_GATE=0.85 并存独立。**
 - [ ] **G8 诚实边界写明**（→ P4 R4-1、P5 R5-1）：可复现性止于 P3；P4 起「出代码/跑单测」CI 仅验契约层；阶段 8/11/12（部署/发布/运维）为薄/模拟实现，「13 阶段全绿」需加注。
 - [x] **G9（已落地）文档回补**（→ P0 R0-4）：已将仓库内 `CLAUDE.md` 的「SSE 六事件」回补为**七事件**（补 `tool.call`，对齐 `events.py:18-27`）。
 
@@ -46,7 +46,7 @@
 - [~] **P0 内核迁移** — agent-service `pi-agent-core → pi-coding-agent`：**核心完整完成 + 真实出字验证（26/26 带 key 全绿）**（剩工具/钩子/HITL 真触发冒烟，已记录为可选深化见 [doc/P0-可选深化-待验证项.md](../doc/P0-可选深化-待验证项.md)；B→A 删 core 挂 P2 后）→ [P0-内核迁移.md](./P0-内核迁移.md)
 - [x] **P1a AgentRun 观测**（记录 + 最小时间线，无 Planner）— **✅ 完成**（后端实体+双路径埋点+只读端点+13 测试绿；前端观测台 typecheck/lint 绿）→ [P1a-AgentRun观测.md](./P1a-AgentRun观测.md)
 - [x] **P1b Planner + 任务图 + 4 档自治度**（依赖 P1a）— **✅ 完成**（WBS ①~⑮，后端 143 pytest 绿 + 前端 typecheck/lint 绿，planner_enabled 默认关零回归）→ [P1b-Planner与自治度.md](./P1b-Planner与自治度.md)
-- [ ] **P2 Critic 评审 + 返工环 + 黑板 A2A** → [P2-Critic与黑板.md](./P2-Critic与黑板.md)
+- [x] **P2 Critic 评审 + 返工环 + 黑板 A2A** — **✅ 完成**（①~⑥，后端 161 pytest 绿 + 前端 typecheck/lint 绿，critic_enabled/rework_enabled 默认关零回归；MVP v1 达成）→ [P2-Critic与黑板.md](./P2-Critic与黑板.md)
 - [ ] **P3 真 Agent 化阶段 3「设计」** → [P3-设计阶段.md](./P3-设计阶段.md)
 - [ ] **P4 真 Agent 化阶段 4-6「开发/审查/单测」** → [P4-开发审查单测.md](./P4-开发审查单测.md)
 - [ ] **P5 真 Agent 化阶段 7-13 + 能力进化闭环** → [P5-后置阶段与能力进化.md](./P5-后置阶段与能力进化.md)
@@ -54,7 +54,7 @@
 
 > ✅ 已采纳的关卡（G1-G9 全部采纳，详见 [doc/决策记录.md](../doc/决策记录.md)）：
 > - [x] P0.0 **本地** spike（GO/NO-GO，G2 已更正为本地执行）— 已完成（CONDITIONAL-GO）
-> - [ ] MVP v1 = P0–P2，P2 后去留关卡（G5）
+> - [ ] MVP v1 = P0–P2，P2 后去留关卡（G5）— **P2 已完成、MVP v1 达成，G5 待用户拍板**
 > - [ ] 旧状态机删除关卡（G6，挂 P2 评审-返工闭环稳定之后）
 
 ---
@@ -66,7 +66,7 @@
 | P0 | 内核迁移与真 Agent 化 | ✅ 核心完成（剩可选深化） | 中 | 无（起点） | P0-内核迁移.md |
 | P1a | AgentRun 观测（记录 + 最小时间线，无 Planner） | ✅ 完成 | 中 | P0 | P1a-AgentRun观测.md |
 | P1b | Planner + 任务图 + 4 档自治度 | ✅ 完成 | 大 | P1a | P1b-Planner与自治度.md |
-| P2 | Critic 评审 + 返工环 + 黑板 A2A | 未开始 | 大 | P1 | P2-Critic与黑板.md |
+| P2 | Critic 评审 + 返工环 + 黑板 A2A | ✅ 完成 | 大 | P1 | P2-Critic与黑板.md |
 | P3 | 设计阶段（STAGE 3） | 未开始 | 中-大 | P1+P2 | P3-设计阶段.md |
 | P4 | 开发/审查/单测（STAGE 4-6） | 未开始 | 大 | P1+P2+P3 | P4-开发审查单测.md |
 | P5 | 后置阶段（STAGE 7-13）+ 能力进化 | 未开始 | 很大 | P1~P4 | P5-后置阶段与能力进化.md |
