@@ -23,6 +23,8 @@ from . import (
     agent_runs,
     taskgraph,
     autonomy,
+    critic_reviews,
+    blackboard,
 )
 
 router = APIRouter()
@@ -48,5 +50,7 @@ for _m in (
     agent_runs,
     taskgraph,
     autonomy,
+    critic_reviews,
+    blackboard,
 ):
     router.include_router(_m.router)
